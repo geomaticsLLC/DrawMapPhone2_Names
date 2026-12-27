@@ -8,9 +8,9 @@
 // Coordinates follow the desktop DrawMap: X = Lon, Y = Lat; Shape files in UTM are converted
 // with the zone from the .PRJ file (zone 19 if none); a pair is UTM when Y > 90 and |X| > 180.
 
-import { numberOf, normalizeValue, applyFormat } from './config.js?v=15';
-import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=15';
-import { keptFetch, headBytes } from './keep.js?v=15';
+import { numberOf, normalizeValue, applyFormat } from './config.js?v=16';
+import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=16';
+import { keptFetch, headBytes } from './keep.js?v=16';
 
 const WHOLE_WORLD = { minX: -180, minY: -90, maxX: 180, maxY: 90 };
 const CHUNK = 8 * 1024 * 1024;          // Bytes read from a Shape file at a time.
@@ -1284,7 +1284,7 @@ function stampPoints(ctx, L, v, dot, color, shape) {
 // the panel.  The distance is measured to the edge of the symbol or line, so a click on a point
 // drawn on top of a line selects the point; ties go to the lower layer number.  A click inside a
 // polygon counts as insidePx from it, so a point or line closer than that still wins; inside
-// several polygons, the smallest one wins (as DrawMapPC2's NearestFeature).
+// several polygons, the smallest one wins (as DrawMapPC's NearestFeature).
 function nearest(m) {
   self.postMessage({ type: 'nearestResult', id: m.id, result: findNearest(m.view, m.x, m.y, m.halves, m.preferPx || 0, m.hidden, m.insidePx || 0) });
 }

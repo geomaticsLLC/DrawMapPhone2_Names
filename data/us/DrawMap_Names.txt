@@ -1,5 +1,5 @@
-'Settings for DrawMapPhone2_Names: as DrawMapWeb2_Names' DrawMap_Names2.txt, but without the lakes, rivers and small streams.
-'The shapes and the names file are read from the DrawMapWeb2_Names site.
+'Settings for DrawMapPhone_Names: as DrawMapWeb_Names' DrawMap_Names.txt, but without the lakes, rivers and small streams.
+'The shapes and the names file are read from the DrawMapWeb_Names site.
 'Alaska and Hawaii are outside this box: take the two corner lines out to map every state.
 NUM_LAYERS_TO_DISPLAY=4
 LAYER1=C:\GIS_Data\SampleShapeFiles\cb_2025_us_state_500k.shp

@@ -1,6 +1,6 @@
-// app.js - DrawMap Names2 in the browser: draws the Shape file layers named in DrawMap_Names2.cfg
-// (LAYER1 on top), each with its own symbol, with the same tools as DrawMapPC2_Names, the simplified
-// Windows DrawMap for first names.  Made from DrawMapWeb_Names.
+// app.js - DrawMap Names in the browser: draws the Shape file layers named in DrawMap_Names.cfg
+// (LAYER1 on top), each with its own symbol, with the same tools as DrawMapPC_Names, the simplified
+// Windows DrawMap for first names.  Made from the earlier DrawMapWeb_Names.
 //
 // The map is a simple equirectangular view: longitude is scaled by cos(middle latitude) so one
 // degree east and one degree north have about the same length on screen.  Zoom 1 shows the whole
@@ -9,9 +9,9 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=15';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=15';
-import { geodeticDistance } from './geo.js?v=15';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=16';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=16';
+import { geodeticDistance } from './geo.js?v=16';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -59,7 +59,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261225:07';
+const PUBLISHED = '20261227:04';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -75,7 +75,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=15', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=16', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -181,7 +181,7 @@ async function openFolder(folder) {
     return;
   }
   // The configuration file: any .cfg file, or a .txt file whose name starts with "DrawMap" (some
-  // browsers do not show .cfg files to web pages).  DrawMap_Names2.cfg/.txt come first.
+  // browsers do not show .cfg files to web pages).  DrawMap_Names.cfg/.txt come first.
   const cfgs = entries.filter((e) => e.kind === 'file' && (/\.cfg$/i.test(e.name) || /^drawmap.*\.txt$/i.test(e.name)))
     .map((e) => e.name);
   const stem = CONFIG_FILE_NAME.replace(/\.cfg$/i, '').toLowerCase();
@@ -203,7 +203,7 @@ async function openFolder(folder) {
       showMessage('DrawMap - configuration',
         `${CONFIG_FILE_NAME} was not found in the folder "${folder.name}".\n\n` +
         'Put the configuration file in the folder that holds the Shape files (or in a folder above them) and open that folder.  ' +
-        'If it is there, rename it DrawMap_Names2.txt: some browsers do not show .cfg files to web pages.\n\n' +
+        'If it is there, rename it DrawMap_Names.txt: some browsers do not show .cfg files to web pages.\n\n' +
         `The browser listed ${files.length} files and ${entries.length - files.length} folders there` +
         (typeList ? ` (file types: ${typeList})` : '') + `; read with: ${folder.mode || 'unknown'}; ` +
         `browser: ${browserName()}.`);
@@ -237,7 +237,7 @@ async function openFolder(folder) {
     showMessage('DrawMap - configuration', `Problems in ${folder.name}/${name}:\n` + c.errors.map((s) => '  - ' + s).join('\n'));
     return;
   }
-  document.title = 'DrawMap Phone2 Names';
+  document.title = 'DrawMap Phone Names';
   bookmarkKey = 'drawmap.bookmarks:' + folder.name;   // Each data folder keeps its own bookmarks.
   loadMarks();
   layersKey = 'drawmap.layers:' + folder.name;
@@ -879,8 +879,8 @@ function setLegendFolded(folded) {
 }
 
 const LEGEND_TITLE = 'LEGEND';
-const LEGEND_ROW_SCALE = 1;             // A legend row is this much of the text's line height (0.8 in DrawMap Web2 Names; a full line here, so a finger can hit a row's check box).
-const LEGEND_FONT_SCALE = 0.85;         // The legend's text is smaller than the rest (0.8 in DrawMap Web2 Names).
+const LEGEND_ROW_SCALE = 1;             // A legend row is this much of the text's line height (0.8 in DrawMap Web Names; a full line here, so a finger can hit a row's check box).
+const LEGEND_FONT_SCALE = 0.85;         // The legend's text is smaller than the rest (0.8 in DrawMap Web Names).
 function drawLegend(R) {
   legendRows = cfg ? cfg.layers.map(() => null) : [];
   legendTitleRect = null;
@@ -1468,7 +1468,7 @@ ui.zoomOut.onclick = () => setZoom(zoomFactor / 2);
 ui.prev.onclick = () => stepView(-1);
 ui.next.onclick = () => stepView(1);
 $('btnOrder').onclick = () => { closeToolsMenu(); if (data) resetLayerOrder(); };
-$('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone2 Names', HELP_TEXT + `\n\nVersion ${PUBLISHED}`); };
+$('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone Names', HELP_TEXT + `\n\nVersion ${PUBLISHED}`); };
 ui.id.onclick = () => { if (data && !idBusy) setIdMode(!idMode); };
 // Choosing a tool (ID, or a tool in the Tools list) ends the other tools; its own click
 // (handled first) turned it on or off.  Zoom, pan and <Prev Next> do not.
@@ -1536,7 +1536,7 @@ function restoreLastView() {
 // ---- Layers on and off (legend check boxes) ----
 /** The name a layer's settings are saved under: its Shape file name, and when an earlier layer draws the
  *  same file (the states as LAYER1 and LAYER6), " (layern)" after it, so each keeps its own (as LayerKey
- *  in DrawMapPC2_Names). */
+ *  in DrawMapPC_Names). */
 const layerKey = (lc) => {
   const fileOf = (l) => l.shapePath.split(/[\\/]/).pop().toLowerCase();
   const name = fileOf(lc), k = cfg.layers.indexOf(lc);
@@ -1743,7 +1743,7 @@ function drawCheckBox(x, y, size, checked) {
 // line, in the layer's MAPTIP_COLOR at MAPTIP_OPACITY (default the LEGEND box's white at 78%), with
 // the LEGEND box's thin border.  It goes when the mouse moves away, the map moves or the mouse
 // leaves the map; near another feature it shows that one.  Only the record under the mouse is read
-// from the .DBF (see mapTip in worker.js).  As MainForm.MapTips.vb in DrawMapPC2.
+// from the .DBF (see mapTip in worker.js).  As MainForm.MapTips.vb in DrawMapPC.
 // Each MAPTIP layer's MapTips are switched on or off with the speech bubble in its legend row or
 // with Tools > MapTips (one entry per layer, All On, All Off); the switches are kept in this
 // browser for each data folder, like the layers' own on/off.  Every MAPTIP layer starts on.
@@ -2060,7 +2060,7 @@ function newBookmark() {
 }
 
 
-// ---- Mark Here (as DrawMapPC2): the Bookmarks panel's Mark Here saves the view under the next
+// ---- Mark Here (as DrawMapPC): the Bookmarks panel's Mark Here saves the view under the next
 // number and marks the center of the map with that number in a red circle.  The numbers go up
 // from one visit to the next: the next number is kept with the marks in this browser.
 let marks = { next: 1, points: {} };    // points: {name: [lon, lat]}.
@@ -2267,7 +2267,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=15');
+    const m = await import('./testhooks.js?v=16');
     m.install({ openFolder, request, namesRequest, getState, setView, invalidate });
     return;
   }
@@ -2296,7 +2296,7 @@ async function start() {
 
 // ======================================================================================
 // The Name button on the map (First Name): how popular a first name is, state by state (as MainForm.Names.vb
-// and MainForm.NamesChart.vb in DrawMapPC2_Names).
+// and MainForm.NamesChart.vb in DrawMapPC_Names).
 //
 //   It works on the polygon layer with LAYERn_NAMES_FILE (namesworker.js reads that file, at the
 //   first use in a visit).  The window asks for a name, girls or boys, and a year or a range of years,
@@ -2364,7 +2364,7 @@ const namesPending = new Map();
 let namesNextId = 1;
 function namesRequest(type, payload) {
   if (!namesWorker) {
-    namesWorker = new Worker(new URL('./namesworker.js?v=15', import.meta.url), { type: 'module' });
+    namesWorker = new Worker(new URL('./namesworker.js?v=16', import.meta.url), { type: 'module' });
     namesWorker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { ui.progress.value = m.percent; return; }
@@ -3122,7 +3122,7 @@ $('fnChartCancel').onclick = () => { closeNameChart(); canvas.focus(); };
 new ResizeObserver(() => drawNameChart()).observe($('fnChartCanvas'));
 
 // ======================================================================================
-// The three buttons on the map, at its upper left corner (as MainForm.NameButtons.vb in DrawMapPC2_Names):
+// The three buttons on the map, at its upper left corner (as MainForm.NameButtons.vb in DrawMapPC_Names):
 //
 //   Name            The First Name window (above).
 //   Least popular   A list of every name with its number of babies, the fewest first.
@@ -3549,7 +3549,7 @@ $('cpCanvas').addEventListener('pointerleave', (e) => { if (e.pointerType === 'm
 new ResizeObserver(() => drawNameChart(compareView)).observe($('cpCanvas'));
 
 // ======================================================================================
-// Birth year: when the people with a name were born (as MainForm.NamesBirth.vb in DrawMapPC2_Names).
+// Birth year: when the people with a name were born (as MainForm.NamesBirth.vb in DrawMapPC_Names).
 //   Type a name (spellings joined with + are added together) and press Show: the chart has the babies of every year of the
 //   names file, with the years in which the middle half of them were born in a pale band, and the text gives those years, the
 //   middle one and the year with the most.  It starts with All, the states added together, as people move; Girls or Boys and the
@@ -3668,7 +3668,7 @@ $('byCanvas').addEventListener('pointerleave', (e) => { if (e.pointerType === 'm
 new ResizeObserver(() => drawNameChart(birthView)).observe($('byCanvas'));
 
 // ======================================================================================
-// Top name by state (as MainForm.NamesTop.vb in DrawMapPC2_Names): the map shows each state's most popular girls' or boys'
+// Top name by state (as MainForm.NamesTop.vb in DrawMapPC_Names): the map shows each state's most popular girls' or boys'
 // name in one year.
 //   The slider picks the year, so names can be seen spreading over the country.  The names that are first in the most
 //   states have a color each (up to eight), which a name keeps from year to year; the others are gray.  The name is written
@@ -3930,7 +3930,7 @@ function showVersionNotice(date) {
   bar.id = 'versionNotice';
   bar.setAttribute('role', 'status');
   const text = document.createElement('span');
-  text.textContent = `A new version of DrawMap Phone2 Names${date ? ` (${date})` : ''} is ready.`;
+  text.textContent = `A new version of DrawMap Phone Names${date ? ` (${date})` : ''} is ready.`;
   const reload = document.createElement('button');
   reload.type = 'button';
   reload.textContent = 'Reload';
@@ -3939,7 +3939,7 @@ function showVersionNotice(date) {
   const later = document.createElement('button');
   later.type = 'button';
   later.textContent = 'Later';
-  later.title = 'Hide this; the new version loads the next time DrawMap Phone2 Names is opened';
+  later.title = 'Hide this; the new version loads the next time DrawMap Phone Names is opened';
   later.onclick = () => bar.remove();
   bar.append(text, reload, later);
   document.body.append(bar);
@@ -3948,3 +3948,6 @@ function showVersionNotice(date) {
 setTimeout(checkForNewVersion, 5000);
 setInterval(checkForNewVersion, VERSION_CHECK_MS);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForNewVersion(); });
+
+// The data files this browser kept under the address the page had before 2026-12-27 are of no use now.
+if (window.caches) caches.delete('drawmap-phone-names2-data').catch(() => {});

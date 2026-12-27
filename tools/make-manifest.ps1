@@ -1,16 +1,16 @@
 # Writes files.json in each folder under data\ (the list of files the page may read there).
 # GitHub Pages cannot list a folder, so the page reads this list instead.
-# The map data itself is not copied here: every file of the same folder in the DrawMapWeb2_Names site
-# (DrawMapWeb2_Names\data\<name>, published at /DrawMapWeb2_Names/data/<name>/) is listed with its url there.
-# Files kept here (such as a DrawMap_Names2.txt of this site's own) are listed as they are
-# and win over a DrawMapWeb2_Names file of the same name.
+# The map data itself is not copied here: every file of the same folder in the DrawMapWeb_Names site
+# (DrawMapWeb_Names\data\<name>, published at /DrawMapWeb_Names/data/<name>/) is listed with its url there.
+# Files kept here (such as a DrawMap_Names.txt of this site's own) are listed as they are
+# and win over a DrawMapWeb_Names file of the same name.
 # Each file read from there also has its hash (the first 16 characters of its SHA-256), by which js\keep.js knows whether the copy it
 # keeps on the phone is current, and Shape and .DBF files their head (the header, base64; a file up to 600 bytes: all of it), so the
 # page need not ask for those few bytes.
-# Run it after adding, removing or replacing files here or in DrawMapWeb2_Names\data.
+# Run it after adding, removing or replacing files here or in DrawMapWeb_Names\data.
 param(
     [string]$Root = (Join-Path $PSScriptRoot '..\data'),
-    [string]$Shared = (Join-Path $PSScriptRoot '..\..\DrawMapWeb2_Names\data'),
+    [string]$Shared = (Join-Path $PSScriptRoot '..\..\DrawMapWeb_Names\data'),
     [string]$LeaveOut = '^US_(Lakes|Rivers|Small_Streams)'      # Layers this app does not draw: not listed.
 )
 
@@ -39,7 +39,7 @@ Get-ChildItem -LiteralPath $Root -Directory | ForEach-Object {
     if (Test-Path -LiteralPath $shared -PathType Container) {
         foreach ($f in Get-ChildItem -LiteralPath $shared -File | Where-Object { $_.Name -ne 'files.json' -and $_.Name -notmatch $LeaveOut } | Sort-Object Name) {
             if ($seen.ContainsKey($f.Name.ToLowerInvariant())) { continue }
-            $url = '/DrawMapWeb2_Names/data/' + [Uri]::EscapeDataString($dir.Name) + '/' + [Uri]::EscapeDataString($f.Name)
+            $url = '/DrawMapWeb_Names/data/' + [Uri]::EscapeDataString($dir.Name) + '/' + [Uri]::EscapeDataString($f.Name)
             $item = [ordered]@{ name = $f.Name; kind = 'file'; size = $f.Length; url = $url; hash = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant() }
             $head = Get-Head $f
             if ($head) { $item.head = $head }
@@ -49,5 +49,5 @@ Get-ChildItem -LiteralPath $Root -Directory | ForEach-Object {
     }
     $json = if ($items.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($items) -Depth 3 }
     [IO.File]::WriteAllText((Join-Path $dir.FullName 'files.json'), $json, (New-Object Text.UTF8Encoding $false))
-    "{0}: {1} files here, {2} read from the DrawMapWeb2_Names site" -f $dir.Name, ($items.Count - $linked), $linked
+    "{0}: {1} files here, {2} read from the DrawMapWeb_Names site" -f $dir.Name, ($items.Count - $linked), $linked
 }

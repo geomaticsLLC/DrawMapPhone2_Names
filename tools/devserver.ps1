@@ -1,5 +1,5 @@
 <#
-  Local test server for DrawMap Phone2 Names (only for testing on this computer; Windows PowerShell 5.1+).
+  Local test server for DrawMap Phone Names (only for testing on this computer; Windows PowerShell 5.1+).
 
       powershell -ExecutionPolicy Bypass -File tools\devserver.ps1 -Port 8765 [-Data "C:\folder1;C:\folder2"]
 
@@ -11,7 +11,7 @@
 param(
     [int]$Port = 8765,
     [string]$Data = '',
-    [string]$SampleData = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'DrawMapWeb2_Names\data')
+    [string]$SampleData = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'DrawMapWeb_Names\data')
 )
 $ErrorActionPreference = 'Stop'
 $webRoot = Split-Path -Parent $PSScriptRoot
@@ -83,7 +83,7 @@ function Get-Listing([string]$rel) {
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()
-Write-Host "DrawMap Phone2 Names test server: http://localhost:$Port/"
+Write-Host "DrawMap Phone Names test server: http://localhost:$Port/"
 
 while ($listener.IsListening) {
     $ctx = $listener.GetContext()
@@ -92,9 +92,9 @@ while ($listener.IsListening) {
         $resp.AddHeader('Cache-Control', 'no-store')
         $path = [Uri]::UnescapeDataString($req.Url.AbsolutePath)
         if ($path.Split('/') -contains '..') { $resp.StatusCode = 403 }
-        elseif ($path.StartsWith('/DrawMapWeb2_Names/data/')) {
-            # The sample data, as on GitHub Pages where it is read from the DrawMapWeb2_Names site.
-            $full = Join-Path $SampleData ($path.Substring('/DrawMapWeb2_Names/data/'.Length).Replace('/', '\'))
+        elseif ($path.StartsWith('/DrawMapWeb_Names/data/')) {
+            # The sample data, as on GitHub Pages where it is read from the DrawMapWeb_Names site.
+            $full = Join-Path $SampleData ($path.Substring('/DrawMapWeb_Names/data/'.Length).Replace('/', '\'))
             if (Test-Path -LiteralPath $full -PathType Leaf) {
                 $type = if ($full.EndsWith('.json')) { 'application/json' } else { 'application/octet-stream' }
                 Send-File $req $resp $full $type

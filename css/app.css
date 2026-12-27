@@ -1,4 +1,4 @@
-/* DrawMap Phone2 Names: finger-sized controls; the map on top, the chart docked under it (beside it when the phone is sideways). */
+/* DrawMap Phone Names: finger-sized controls; the map on top, the chart docked under it (beside it when the phone is sideways). */
 html, body { margin: 0; height: 100%; font: 15px "Segoe UI", system-ui, -apple-system, sans-serif; color: #000; background: #f0f0f0; }
 body {
   height: 100dvh;                                   /* The visible height, without the phone's address bar. */
@@ -84,7 +84,7 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin
 .tnListRow { display: flex; align-items: center; gap: 8px; padding: 0 10px 3px; }
 #tnPlace { width: 72px; }
 #tnList { flex: 1; min-width: 0; }
-/* The state and year lists: rows close together, as in DrawMapWeb2_Names.  Chrome and Edge 135 and later let the page draw the
+/* The state and year lists: rows close together, as in DrawMapWeb_Names.  Chrome and Edge 135 and later let the page draw the
    list (base-select); others keep their own.  The rows are a little taller where a finger is the pointer. */
 @supports (appearance: base-select) {
   select.tight, select.tight::picker(select) { appearance: base-select; }
@@ -198,7 +198,7 @@ dialog.sheet .tableWrap { max-height: none; flex: 1 1 auto; min-height: 0; }
 #versionNotice { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #fff8c4; border: 1px solid #b59a00; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.25); max-width: calc(100vw - 20px); box-sizing: border-box; }
 #versionNotice button { flex: none; min-height: 38px; }
 
-@media (max-width: 400px) { .wideOnly { display: none; } }      /* Narrow phones: only the arrows on Prev and Next, as in DrawMapPhone2. */
+@media (max-width: 400px) { .wideOnly { display: none; } }      /* Narrow phones: only the arrows on Prev and Next, as in DrawMapPhone. */
 @media (max-width: 350px) {
   #toolbar .btnRow > button, #toolbar .menuWrap > button { font-size: 13px; padding-left: 2px; padding-right: 2px; min-width: 28px; }
   #toolbar #btnFull { min-width: max-content; }
