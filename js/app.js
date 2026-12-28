@@ -9,9 +9,9 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=23';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=23';
-import { geodeticDistance } from './geo.js?v=23';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=24';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=24';
+import { geodeticDistance } from './geo.js?v=24';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -33,7 +33,7 @@ const HELP_TEXT =
   'Names ▾ shows the list of the first names tools, over the left side of the map; tap Names again to hide it.  Only one tool can be checked: checking another ends the one before.  Tap the checked tool to go back to its window; when its window is on the screen, the tap unchecks it and ends it.\n' +
   'Name: type a first name (spellings joined with + are added together), choose Girls or Boys, the years and what to shade by, and tap Show.  ' +
   'The states are shaded light to dark, with the key and the trend chart under the map.  The chart follows the state at the middle of the map until you tap a state: ' +
-  'then it holds the states you tap, up to six, and a tap on one of them takes it off.  A tap also shows the state\'s figures.  ' +
+  'then it holds the states you tap, up to six, and a tap on one of them takes it off.  Another name starts the chart anew.  A tap also shows the state\'s figures.  ' +
   'Put a finger on the chart to see a year\'s figures.  Name goes back to the name and years.  Clear empties the chart, Save CSV downloads its figures, and Cancel closes it.  To end First Name, uncheck its tool in the Names list.\n' +
   'Origin (beside the name under the map): where the name comes from and its history, from Wikipedia or Wiktionary.  Only the name is sent to them, and only when you tap Origin.  Rare names are often not there.\n' +
   'Least popular and Most popular: every name with its number of babies, the fewest or the most first, for a state (at first the one at the middle of the map) or All.  ' +
@@ -57,7 +57,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261227:22.1';
+const PUBLISHED = '20261227:22.2';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -72,7 +72,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=23', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=24', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1479,7 +1479,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=23');
+    const m = await import('./testhooks.js?v=24');
     m.install({ openFolder, request, namesRequest, getState, setView, invalidate });
     return;
   }
@@ -1576,7 +1576,7 @@ const namesPending = new Map();
 let namesNextId = 1;
 function namesRequest(type, payload) {
   if (!namesWorker) {
-    namesWorker = new Worker(new URL('./namesworker.js?v=23', import.meta.url), { type: 'module' });
+    namesWorker = new Worker(new URL('./namesworker.js?v=24', import.meta.url), { type: 'module' });
     namesWorker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { ui.progress.value = m.percent; return; }
@@ -1748,14 +1748,14 @@ function setNameYearRange(win) {
 async function findName(asked, listPlace = null) {
   if (nameFilling || !nameIdx || (!asked && !namesOn)) return;
   const problem = await setName(asked ? $('fnText').value : nameTitle, $('fnGirls').checked ? NAME_GIRLS : NAME_BOYS,
-    nameYearIn($('fnFrom'), nameLastFrom), nameYearIn($('fnTo'), nameLastTo), $('fnShow').selectedIndex);
+    nameYearIn($('fnFrom'), nameLastFrom), nameYearIn($('fnTo'), nameLastTo), $('fnShow').selectedIndex, asked);
   if (problem === null) return;                              // A newer search came meanwhile.
   $('fnInfo').textContent = problem || await nameSummary();
   if (asked && !problem) {                                   // The map and the chart get the room, and the keyboard goes.
     document.activeElement?.blur();
     $('fnPanel').hidden = true;
   } else if (problem && listPlace !== null) showMessage('First Name', problem);
-  showNameBar();
+  if (!problem || !namesOn) showNameBar();                   // With nothing typed, the bar keeps the name on the map.
   if (!problem && asked) { if (listPlace === null) startNameChart(); else startListedChart(listPlace); }
 }
 
@@ -1777,18 +1777,35 @@ function showNameBar() {
   }));
 }
 
-/** Look up the name(s) and shade the map.  Returns '' or why nothing changed (null: dropped for a newer search). */
-async function setName(text, sex, y0, y1, show) {
+/** A name was shown: the windows that ask for one get it, in place of the name before it. */
+function passNameOn(title) {
+  if (toolWin && toolWin.button === ui.firstName) $('fnText').value = title;
+  nameLastText = title;
+  $('byName').value = $('cpA').value = title;
+  $('cpB').value = '';
+}
+
+/** Look up the name(s) and shade the map.  Returns '' or why it cannot be shown (null: dropped for a newer search).  With fresh (Show,
+ *  or a name tapped in a list) nothing of the name before stays: another name starts its chart anew, and one not in the file clears the map. */
+async function setName(text, sex, y0, y1, show, fresh) {
   const asked = text.split(/[+,]/).map((t) => t.trim()).filter((t) => t.length > 0);
   if (asked.length === 0) return 'Type a first name.';
-  const seq = ++nameSeq;
+  let seq = ++nameSeq;
   const look = await namesRequest('lookup', { names: asked });
   if (seq !== nameSeq) return null;
+  if (look.unknown.length && fresh) { clearNames(); seq = nameSeq; }
   if (look.unknown.length) return `Not in the names file: ${look.unknown.join(', ')}.  It has only names given to 5 or more babies in a state in one year.`;
   const res = await namesRequest('stats', { ids: look.ids, sex, y0, y1 });
   if (seq !== nameSeq || !toolWin || toolWin.button !== ui.firstName) return null;
+  const another = fresh && (look.ids.length !== nameIds.length || look.ids.some((id) => !nameIds.includes(id)));
   nameIds = look.ids;
   nameTitle = look.spelled.join(' + ');
+  if (another) {
+    nameChart = [];
+    nameChartFollows = nameChartListed = false;
+    trendView.hover = -1;
+    passNameOn(nameTitle);
+  }
   nameSex = sex; nameYear0 = y0; nameYear1 = y1; nameShow = show;
   nameStats = res.stats;
   shadeStates();
@@ -1995,8 +2012,9 @@ async function followMapCenter() {
       if (!nameChartFollows || !namesOn || !data || at === nameFollowedAt || !isLayerInScale(nameLayer)) return;
       const f = await stateFeatureAt(centerLon, centerLat);
       if (!nameChartFollows || !namesOn) return;
-      if (f >= 0 && !(nameChart.length === 1 && nameChart[0].state === nameStateOf[f])) {
-        const s = await nameSeriesOf(nameStateOf[f]);
+      const state = f >= 0 ? nameStateOf[f] : NAME_ALL_STATES;
+      if ((f >= 0 || (!nameChart.length && !$('fnChartPanel').hidden)) && !(nameChart.length === 1 && nameChart[0].state === state)) {     // An open chart is not left empty.
+        const s = await nameSeriesOf(state);
         if (!s) continue;                                    // The name changed: again.
         if (!nameChartFollows) return;
         nameChart = [s];
@@ -2834,6 +2852,7 @@ async function compareNames(asked) {
   if (asked) document.activeElement?.blur();                 // The keyboard goes, so the chart shows.
   if (asked) compareAsked = [$('cpA').value, $('cpB').value];
   if (!compareAsked) return;
+  if (asked) { compareView.series = []; compareView.hover = -1; $('cpInfo').textContent = ''; drawNameChart(compareView); }     // Nothing of the names before stays.
   const seq = ++compareSeq, state = $('cpPlace').selectedIndex > 0 ? $('cpPlace').selectedIndex - 1 : NAME_ALL_STATES;
   const sex = $('cpGirls').checked ? NAME_GIRLS : NAME_BOYS;
   const looks = await Promise.all(compareAsked.map((t) => namesRequest('lookup', { names: t.split(/[+,]/).map((s) => s.trim()).filter(Boolean) })));
@@ -2956,6 +2975,7 @@ async function showBirth(asked) {
   if (asked) document.activeElement?.blur();                 // The keyboard goes, so the chart shows.
   if (asked) birthAsked = $('byName').value;
   if (birthAsked === null) return;
+  if (asked) { birthView.series = []; birthView.hover = -1; $('byInfo').textContent = ''; drawNameChart(birthView); }     // Nothing of the name before stays.
   const seq = ++birthSeq, state = $('byPlace').selectedIndex > 0 ? $('byPlace').selectedIndex - 1 : NAME_ALL_STATES;
   const sex = $('byGirls').checked ? NAME_GIRLS : NAME_BOYS;
   const look = await namesRequest('lookup', { names: birthAsked.split(/[+,]/).map((s) => s.trim()).filter(Boolean) });
@@ -2972,6 +2992,7 @@ async function showBirth(asked) {
   const { years } = await namesRequest('years', { ids: look.ids, state, sex });
   if (seq !== birthSeq) return;
   const title = look.spelled.join(' + '), f = birthFigures(years);
+  if (asked) passNameOn(title);
   $('byInfo').textContent = birthText(title, state, sex, f);
   if (f) {
     birthView.series = [{ state, sex, slot: 0, title, years }];

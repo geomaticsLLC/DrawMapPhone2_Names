@@ -19,7 +19,7 @@ It has the same tools, laid out for fingers and a small screen.
   line under it. The hint **Gap: under 5** means a year with fewer than 5 babies, which is not in the names file.
 - The buttons are 32 pixels high, the rows of the Names list 24, and those of the Tools menu 38; the rows of the name lists are higher (40), for a finger.
 - Drag with one finger to move the map; spread or pinch two fingers, or double-tap, to zoom.
-- A tap on a state shows its MapTip and, when a name is on the map, puts the state in the chart or takes it off.
+- A tap on a state shows its MapTip and, when a name is on the map, puts the state in the chart or takes it off. Another name starts the chart anew, and a name that is not in the file clears the map.
 - **Origin**, beside the name under the map, tells where the name comes from and its history: the start of Wikipedia's article about the
   name and its sections on origin and use, or the name's entry in Wiktionary. Only the name is sent there, and only when **Origin** is
   tapped. Rare names are often in neither.
