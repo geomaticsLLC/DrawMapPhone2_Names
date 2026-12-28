@@ -4,7 +4,7 @@ DrawMapWeb_Names for phones and tablets: how popular a first name is, state by s
 It has the same tools, laid out for fingers and a small screen.
 
 - One row of buttons: **Names ▾**, **Full**, **+**, **−**, **◀ Prev**, **Next ▶**, **ID** and **Tools ▾** (on narrow phones Prev and Next show only their arrows). **Names** is blue while one of its tools is on.
-- **Names ▾** shows a list of check boxes, one tool to a line, above the map (beside it when the phone is sideways); it stays until **Names** is tapped again. Only one box can be checked:
+- **Names ▾** shows a list of check boxes, one tool to a line, over the upper left corner of the map; a tool's window opens below it (beside it when the phone is sideways). It stays until **Names** is tapped again. Only one box can be checked:
   checking another unchecks the one before and ends it. A tap on the checked one goes back to its window, or ends it when that is on the screen.
 - The list has **Name**, **Least popular**, **Most popular** and **Compare names**. After **Show**, or a tap on a
   name in a list, the map comes back with the name's figures and shades under it, then the trend chart.
@@ -20,6 +20,9 @@ It has the same tools, laid out for fingers and a small screen.
 - The buttons are 32 pixels high, the rows of the Names list 24, and those of the Tools menu 38; the rows of the name lists are higher (40), for a finger.
 - Drag with one finger to move the map; spread or pinch two fingers, or double-tap, to zoom.
 - A tap on a state shows its MapTip and, when a name is on the map, puts the state in the chart or takes it off.
+- **Origin**, beside the name under the map, tells where the name comes from and its history: the start of Wikipedia's article about the
+  name and its sections on origin and use, or the name's entry in Wiktionary. Only the name is sent there, and only when **Origin** is
+  tapped. Rare names are often in neither.
 - **ID** shows the record of the state you tap; it stays on until you tap **ID** again.
 - **Tools ▾** has the help.
 - The map shows only the states: no roads, counties or legend. The key of a name's shades is under the map.

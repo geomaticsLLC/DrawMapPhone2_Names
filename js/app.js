@@ -9,9 +9,9 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=19';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=19';
-import { geodeticDistance } from './geo.js?v=19';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=20';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=20';
+import { geodeticDistance } from './geo.js?v=20';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -30,11 +30,12 @@ const HELP_TEXT =
   'ID: tap it, then tap a state to see its record.  Close keeps ID on; Cancel, or ID again, stops it.\n' +
   'Full: shows the whole map again.  ◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   '\n' +
-  'Names ▾ shows the list of the first names tools; tap Names again to hide it.  Only one tool can be checked: checking another ends the one before.  Tap the checked tool to go back to its window; when its window is on the screen, the tap unchecks it and ends it.\n' +
+  'Names ▾ shows the list of the first names tools, over the left side of the map; tap Names again to hide it.  Only one tool can be checked: checking another ends the one before.  Tap the checked tool to go back to its window; when its window is on the screen, the tap unchecks it and ends it.\n' +
   'Name: type a first name (spellings joined with + are added together), choose Girls or Boys, the years and what to shade by, and tap Show.  ' +
   'The states are shaded light to dark, with the key and the trend chart under the map.  The chart follows the state at the middle of the map until you tap a state: ' +
   'then it holds the states you tap, up to six, and a tap on one of them takes it off.  A tap also shows the state\'s figures.  ' +
   'Put a finger on the chart to see a year\'s figures.  Name goes back to the name and years.  Clear empties the chart, Save CSV downloads its figures, Cancel closes it, and End ends First Name.\n' +
+  'Origin (beside the name under the map): where the name comes from and its history, from Wikipedia or Wiktionary.  Only the name is sent to them, and only when you tap Origin.  Rare names are often not there.\n' +
   'Least popular and Most popular: every name with its number of babies, the fewest or the most first, for a state (at first the one at the middle of the map) or All.  ' +
   'Name and Count sort the list; tap again to reverse it.  Go to jumps to the first name that starts with the letters you type.  ' +
   'Tap a name for its map and trend chart; List goes back to the list.\n' +
@@ -56,7 +57,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261227:21.2';
+const PUBLISHED = '20261227:21.3';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -71,7 +72,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=19', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=20', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1398,7 +1399,7 @@ function niceStep(range, count) {
 }
 
 // ---- Names: the list of the first names tools, one check box each ----
-// Names shows the list under the buttons, and hides it again; nothing else hides it.  At most one box is
+// Names shows the list over the map, at its upper left, and hides it again; nothing else hides it.  At most one box is
 // checked: checking another ends the tool before it.  A tap on the checked box brings its window back when
 // that was put away to show the map; otherwise it unchecks the box and ends the tool.
 ui.names.onclick = () => {
@@ -1478,7 +1479,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=19');
+    const m = await import('./testhooks.js?v=20');
     m.install({ openFolder, request, namesRequest, getState, setView, invalidate });
     return;
   }
@@ -1575,7 +1576,7 @@ const namesPending = new Map();
 let namesNextId = 1;
 function namesRequest(type, payload) {
   if (!namesWorker) {
-    namesWorker = new Worker(new URL('./namesworker.js?v=19', import.meta.url), { type: 'module' });
+    namesWorker = new Worker(new URL('./namesworker.js?v=20', import.meta.url), { type: 'module' });
     namesWorker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { ui.progress.value = m.percent; return; }
@@ -1765,6 +1766,7 @@ function showNameBar() {
   if (!namesOn) return;
   $('nbText').textContent = $('fnInfo').textContent;
   $('nbList').hidden = !nameListParked();
+  $('nbOrigin').hidden = originNames().length === 0;
   const what = document.createElement('span');
   what.textContent = nameMeasureText() + ':';
   $('nbKey').replaceChildren(what, ...nameLegend.filter((l) => l.fill).map((l) => {
@@ -2312,6 +2314,131 @@ $('fnPanel').addEventListener('keydown', (e) => {            // Enter anywhere i
 });
 $('nbList').onclick = () => { if (nameListParked()) unparkNameList(); };
 $('nbEnd').onclick = closeToolWin;
+
+// ---- Origin: where the name on the map comes from, and its history ----
+// Read from Wikipedia's article about the name, or when it has none from the name's entry in Wiktionary.  Nothing is
+// asked for until Origin is tapped; then only the name is sent.
+const ORIGIN_MAX_NAMES = 4;             // Of names joined with +: the first ones.
+const ORIGIN_MAX_SECTION = 3000;        // Characters shown of one section; the link has the rest.
+const ORIGIN_SHORT = 300;               // A Wikipedia text shorter than this gets the Wiktionary entry too.
+const originFound = new Map();          // name -> what was found, for this visit.
+let originSeq = 0;
+
+/** A page's text from the wiki at site ('wikipedia', 'wiktionary'). */
+async function wikiPages(site, params) {
+  const url = `https://en.${site}.org/w/api.php?` + new URLSearchParams({
+    action: 'query', format: 'json', formatversion: '2', redirects: '1', explaintext: '1', origin: '*', ...params });
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+  try {
+    const r = await fetch(url, { signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error(r.status === 429 ? 'busy' : 'HTTP ' + r.status);
+    const q = (await r.json()).query || {};
+    return { pages: q.pages || [], moved: new Map([...(q.normalized || []), ...(q.redirects || [])].map((m) => [m.from, m.to])) };
+  } finally { clearTimeout(timer); }
+}
+
+/** An extract as [{ head, level, text }]; the part before the first heading has head ''. */
+function wikiSections(extract) {
+  const out = [{ head: '', level: 1, lines: [] }];
+  for (const line of extract.split('\n')) {
+    const m = /^(=+) *(.*?) *\1$/.exec(line.trim());
+    if (m) out.push({ head: m[2], level: m[1].length, lines: [] });
+    else if (line.trim()) out[out.length - 1].lines.push(line.trim());
+  }
+  return out.map((s) => {
+    // Take out what is left of a pronunciation, "(; Hebrew", and a last line that only leads to a list of people.
+    while (s.lines.length && /:$/.test(s.lines[s.lines.length - 1])) s.lines.pop();
+    let text = s.lines.join('\n').replace(/\( *[,;] */g, '(').replace(/ ?\(\s*\)/g, '');
+    if (text.length > ORIGIN_MAX_SECTION) text = text.slice(0, text.lastIndexOf(' ', ORIGIN_MAX_SECTION)) + ' ...';
+    return { head: s.head, level: s.level, text };
+  });
+}
+
+const ORIGIN_HEADS = /etymolog|origin|histor|meaning|derivation|background|usage|popularity|cultural influence/i;
+const GIVEN_NAME = /\b(given|first|personal|christian|(fe)?male|feminine|masculine|unisex|boy'?s|girl'?s)\b[^.\n]{0,40}\bnames?\b/i;
+
+/** What the wikis tell about a name: [{ parts: [{ head, text }], title, url, site }], empty when neither tells. */
+async function findOrigin(name, variants = true) {
+  if (originFound.has(name)) return originFound.get(name);
+  const found = [];
+  const asked = [`${name} (given name)`, `${name} (name)`, name];
+  const w = await wikiPages('wikipedia', { titles: asked.join('|'), prop: 'extracts|description|pageprops', ppprop: 'disambiguation', exintro: '1', exlimit: '3' });
+  for (const t of asked) {
+    let to = t;
+    for (let i = 0; i < 3 && w.moved.has(to); i++) to = w.moved.get(to);
+    const p = w.pages.find((x) => x.title === to);
+    if (!p || p.missing || p.pageprops || !p.extract) continue;                              // Not there, or a list of what the word can mean.
+    if (!GIVEN_NAME.test((p.description || '') + '\n' + p.extract.slice(0, 400)) && !/^name list$/i.test(p.description || '')) continue;    // Brooklyn the place.
+    const full = (await wikiPages('wikipedia', { titles: p.title, prop: 'extracts' })).pages[0];
+    const parts = [];
+    let under = 0;                                           // The level of the section being taken: what is below it goes along.
+    wikiSections((full && full.extract) || p.extract).forEach((s, i) => {
+      if (s.level <= under) under = 0;
+      if (!under && i > 0 && s.level === 2 && ORIGIN_HEADS.test(s.head)) under = s.level;
+      if ((i === 0 || under) && s.text) parts.push({ head: s.head, text: s.text });
+    });
+    if (parts.length) found.push(originSource('Wikipedia', p.title, parts));
+    break;
+  }
+  let same = '';                                             // The main spelling, when the entry only names that.
+  if (!found.length || found[0].parts.reduce((n, p) => n + p.text.length, 0) < ORIGIN_SHORT) {
+    const p = (await wikiPages('wiktionary', { titles: name, prop: 'extracts' })).pages[0];
+    const parts = [];
+    let english = false, etym = '';
+    for (const s of wikiSections((p && p.extract) || '')) {
+      if (s.level === 2) { english = s.head === 'English'; etym = ''; }
+      else if (english && /^Etymology/.test(s.head)) etym = s.text;
+      else if (english && s.head === 'Proper noun') {
+        const variant = /\b(?:spelling|form|variant) of (?:the (?:given )?name )?([A-Z][\p{L}'-]+)/u.exec(s.text);
+        if (!GIVEN_NAME.test(s.text) && !variant) continue;
+        if (etym) parts.push({ head: 'Etymology', text: etym });
+        parts.push({ head: 'Meaning', text: s.text });
+        if (variant && !same) same = variant[1];
+        etym = '';
+      }
+    }
+    if (parts.length) found.push(originSource('Wiktionary', p.title, parts));
+  }
+  if (same && same !== name && variants && !found.some((f) => f.site === 'Wikipedia')) found.push(...await findOrigin(same, false));
+  if (variants) originFound.set(name, found);
+  return found;
+}
+
+function originSource(site, title, parts) {
+  return { site, title, parts, url: `https://en.${site.toLowerCase()}.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}` };
+}
+/** The names on the map that can be looked up: not Mar* or *lyn. */
+function originNames() { return nameTitle.split(' + ').filter((n) => n && !n.includes('*')); }
+
+$('nbOrigin').onclick = async () => {
+  const names = originNames().slice(0, ORIGIN_MAX_NAMES), seq = ++originSeq, box = $('originText');
+  const add = (tag, text, cls = '') => { const e = document.createElement(tag); e.textContent = text; e.className = cls; box.append(e); return e; };
+  $('originTitle').textContent = 'Origin of ' + names.join(', ');
+  box.replaceChildren();
+  add('p', 'Looking it up...');
+  $('originDlg').showModal();
+  box.scrollTop = 0;
+  const results = [];
+  for (const n of names) {                                   // One after another: Wikipedia turns away many questions at once.
+    try { results.push({ n, found: await findOrigin(n) }); } catch (err) { results.push({ n, err }); }
+    if (seq !== originSeq) return;                           // Closed, or another name.
+  }
+  box.replaceChildren();
+  for (const { n, found, err } of results) {
+    if (names.length > 1) add('h3', n);
+    if (err) add('p', err.message === 'busy' ? 'Wikipedia is busy.  Wait a few seconds and tap Origin again.' : 'Wikipedia cannot be reached.  Origin needs an internet connection.');
+    else if (!found.length) add('p', `Neither Wikipedia nor Wiktionary tells where the name ${n} comes from.  Newer and rarer names, and unusual spellings, often are not there: try a more common spelling.`);
+    else for (const f of found) {
+      for (const p of f.parts) { if (p.head) add('h3', p.head); add('p', p.text); }
+      const from = add('p', 'From ', 'note'), a = document.createElement('a');
+      a.href = f.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.textContent = `${f.site}: ${f.title}`;
+      from.append(a, ' (license CC BY-SA 4.0), shortened.');
+    }
+  }
+  box.scrollTop = 0;
+};
+$('originDlg').addEventListener('close', () => { originSeq++; });
 $('fnGirls').onchange = $('fnBoys').onchange = () => findName(false);
 $('fnShow').onchange = () => findName(false);
 for (const win of ['fn', 'nl', 'cp']) {
