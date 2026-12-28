@@ -9,9 +9,9 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=17';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=17';
-import { geodeticDistance } from './geo.js?v=17';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=18';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=18';
+import { geodeticDistance } from './geo.js?v=18';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -30,7 +30,7 @@ const HELP_TEXT =
   'ID: tap it, then tap a line, or inside a polygon, to see its record.  Close keeps ID on; Cancel, or ID again, stops it.\n' +
   'Full: shows the whole map again.  ◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   '\n' +
-  'Names ▾ shows the list of the first names tools under the buttons; tap Names again to hide it.  Check a tool to use it: this unchecks the one before and ends it.  Tap the checked one to go back to its window, or, when that is on the screen, to end it.\n' +
+  'Names ▾ shows the list of the first names tools; tap Names again to hide it.  Only one tool can be checked: checking another ends the one before.  Tap the checked tool to go back to its window; when its window is on the screen, the tap unchecks it and ends it.\n' +
   'Name: type a first name (spellings joined with + are added together), choose Girls or Boys, the years and what to shade by, and tap Show.  ' +
   'The states are shaded light to dark, with the key and the trend chart under the map.  The chart follows the state at the middle of the map until you tap a state: ' +
   'then it holds the states you tap, up to six, and a tap on one of them takes it off.  A tap also shows the state\'s figures.  ' +
@@ -48,16 +48,16 @@ const HELP_TEXT =
   'The years are the same everywhere.  A name given to fewer than 5 babies in a state in a year is not in the Social Security file: "fewer than 5" is not 0.\n\n' +
   'Tools ▾:\n' +
   '  How to use DrawMap Phone Names: this page.\n\n' +
-  'MapTips: with no tool on, tap a road or a county for a small box with its name or figures.  The speech bubble in a legend row turns the boxes of that layer off or on.\n' +
-  'Legend: tap LEGEND to open it or fold it away.  Tap a layer to turn it off or on, or its arrow to fold its list.  Hold a layer and drag it up or down to change which is drawn on top; drag it back to undo.\n' +
+  'MapTips: with no tool on, tap a road or a county for a small box with its name or figures.  It goes at the next touch.\n' +
+  'Colors: the counties are shaded by people per square mile, darker where there are more; interstates are red, US highways orange, state highways green and other major roads gray.\n' +
   'Rotate (under the north arrow): drag one finger on the map to turn it, or type the degrees.  Tap the north arrow for north up.\n' +
-  'The view and layer choices are kept in this browser on this phone.';
+  'The map view is kept in this browser on this phone.';
 
 const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261227:21';
+const PUBLISHED = '20261227:21.1';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -72,7 +72,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=17', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=18', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -130,32 +130,15 @@ let shapesVersion = 0;                                    // Raised when a layer
 let labelsVersion = 0;                                    // Raised when a layer's label texts arrive.
 let nameVersion = 0;                                      // Raised when First Name shades the states again (or stops).
 let loadStatus = '';                                      // Status bar text after loading.
-// Layers on and off: a check box in front of each legend row.  A click on the row turns its layer
-// off (not drawn, not found by ID) or on again.  The choice is kept in this browser
-// for each data folder (by Shape file name), so it lasts from one visit to the next.
-let layersKey = '';                   // localStorage key of the open data folder's layer settings.
 // Last view: the map area on the screen is kept in this browser for each data folder (saved a
 // moment after each change, and when the page is closed or hidden) and shown again at the next
 // visit, if it overlaps the map frame.  Full Extent shows the whole frame.
 let lastViewKey = '';
 let lastViewSaved = '', lastViewTimer = 0;
-let layerVisible = [];                // One per layer, LAYER1 first.
-let legendRows = [];                  // Per layer, LAYER1 first: its legend rows on the canvas {x, y, w, h} (null: not shown; for clicks).
 /** A phone: too small for a list beside the map. */
 function smallScreen() { return Math.min(innerWidth, innerHeight) < 600; }
-let legendFolded = (() => { try { const s = localStorage.getItem('drawmap.legendFolded'); return s ? s === '1' : smallScreen(); } catch { return smallScreen(); } })();   // Hide the legend: only its title row shows (at first on a phone, where it would cover the map).
-let legendFoldRects = [];              // Per layer: where its fold arrow is pressed {x, y, w, h}, or null (see foldLegendLayer).
-let foldedLayers = {};                 // Layers folded to their name in the legend: {shape file name: true}.
-let foldedKey = '';                    // localStorage key of the open data folder's folded layers.
-let legendTitleRect = null;            // The legend's title row {x, y, w, h}: a click folds or opens the legend.
-let legendClick = -1;                 // Legend row the finger went down on (-2: the title row), or -1.
-let foldClick = -1;                   // Legend fold arrow (a layer's) the finger went down on, or -1.
-let tipClick = -1;                    // Legend MapTip bubble the finger went down on, or -1.
 let arrowTap = false;                 // The finger went down on the north arrow.
 
-let layerOrder = null;          // Drawing order, bottom first: cfg.drawOrder, or as dragged in the legend.
-let layerOrderKey = '';         // localStorage key of the open data folder's layer order.
-let legendDrag = null;          // While a legend row is held: { k, y0, active, slot }.
 let highlight = null, highlightTimer = 0;
 let dragging = false, dragStart = { x: 0, y: 0 }, dragOffset = { x: 0, y: 0 }, dragMoved = false, lastDragMoved = false;
 let wheelDelta = 0;
@@ -234,12 +217,6 @@ async function openFolder(folder) {
     return;
   }
   document.title = 'DrawMap Phone Names';
-  layersKey = 'drawmap.layers:' + folder.name;
-  foldedKey = 'drawmap.legendLayers:' + folder.name;
-  foldedLayers = readFoldedLayers();
-  layerOrderKey = 'drawmap.layerOrder:' + folder.name;
-  layerOrder = null;
-  mapTipsKey = 'drawmap.maptips:' + folder.name;
   lastViewKey = 'drawmap.lastview:' + folder.name;
   await loadLayers(c);
 }
@@ -275,20 +252,20 @@ async function loadLayers(c) {
   data = { ...res, extent: res.searchBox, searchBox: res.frameBox };
   data.layers.forEach((l, k) => { l.pending = isLaterLayer(c, k); });
   showLoadStatus();
-  loadLayerVisibility();
-  setupMapTips();                   // MapTips: the switches.
+  hideMapTip();
+  mapTipError = false;
   setupNames();                     // First Name (LAYERn_NAMES_FILE).
   showFullExtent();
   restoreLastView();
   loadLabels();
 }
 
-/** Ask for the next layer not read yet that the map now shows (checked, and zoomed in far enough): the smallest first and one at a time, so
+/** Ask for the next layer not read yet that the map now shows (zoomed in far enough): the smallest first and one at a time, so
  *  the map keeps answering, and none while the names file is being read: someone is waiting for that. */
 function askLaterLayers() {
   if (nameReading || data.layers.some((l) => l.pending && l.asked)) return;
   const size = (k) => { const f = cfg.layers[k].files.shpz || cfg.layers[k].files.shp; return f.file ? f.file.size : f.size; };
-  const next = data.layers.map((_, k) => k).filter((k) => data.layers[k].pending && isLayerDrawn(k)).sort((a, b) => size(a) - size(b))[0];
+  const next = data.layers.map((_, k) => k).filter((k) => data.layers[k].pending && isLayerInScale(k)).sort((a, b) => size(a) - size(b))[0];
   if (next === undefined) return;
   data.layers[next].asked = true;
   worker.postMessage({ type: 'readLater', layerIndex: next });
@@ -464,14 +441,14 @@ function currentView(margin, shift) {
     kx, ky: mapScale,
     ox: offsetX - box.minX * kx + margin + shift.x,
     oy: offsetY + box.maxY * mapScale + margin + shift.y,
-    width: W + 2 * margin, height: H + 2 * margin, dpr, vis: layerVisible.map((v) => (v ? 1 : 0)).join(''), labels: labelsVersion, shapes: shapesVersion, names: nameVersion,
+    width: W + 2 * margin, height: H + 2 * margin, dpr, labels: labelsVersion, shapes: shapesVersion, names: nameVersion,
     rot: rotation,                       // Street labels are kept upright on the turned map.
   };
 }
 
 function sameView(a, b) {
   return a && b && a.ox === b.ox && a.oy === b.oy && a.kx === b.kx && a.ky === b.ky &&
-    a.width === b.width && a.height === b.height && a.dpr === b.dpr && a.vis === b.vis && a.labels === b.labels && a.shapes === b.shapes && a.names === b.names && a.rot === b.rot;
+    a.width === b.width && a.height === b.height && a.dpr === b.dpr && a.labels === b.labels && a.shapes === b.shapes && a.names === b.names && a.rot === b.rot;
 }
 
 function targetView() {
@@ -501,14 +478,9 @@ function highlightPixels(lc) {
   return lc.highlight && lc.highlight.length ? Math.max(2, lc.highlightSizeMm * 96 * dpr / 25.4) : 0;
 }
 
-/** The layers in legend order, top row first: LAYER_ORDER_BOTTOM_TO_TOP the other way round (default LAYER1 first). */
-function legendOrder() {
-  return [...currentDrawOrder()].reverse();
-}
-
 function symbolsForWorker() {
   // rank: the layer's place in LAYER_ORDER_BOTTOM_TO_TOP (0 is drawn first, at the bottom).
-  return cfg.layers.map((lc, k) => ({ featFill: (namesOn || topOn) && k === nameLayer ? nameFill : null, rank: currentDrawOrder().indexOf(k), sizePx: dotPixels(k), hlPx: highlightPixels(lc), hlOpacity: lc.highlightOpacity, classPx: lc.colorRanges.map((g) => (g.sizeMm > 0 ? Math.max(1, g.sizeMm * 96 * dpr / 25.4) : 0)), color: lc.color, fill: lc.fill, fillOpacity: lc.fillOpacity, hidden: !isLayerDrawn(k),
+  return cfg.layers.map((lc, k) => ({ featFill: (namesOn || topOn) && k === nameLayer ? nameFill : null, rank: cfg.drawOrder.indexOf(k), sizePx: dotPixels(k), hlPx: highlightPixels(lc), hlOpacity: lc.highlightOpacity, classPx: lc.colorRanges.map((g) => (g.sizeMm > 0 ? Math.max(1, g.sizeMm * 96 * dpr / 25.4) : 0)), color: lc.color, fill: lc.fill, fillOpacity: lc.fillOpacity, hidden: !isLayerInScale(k),
     label: lc.labelFields.length ? { scale: lc.labelScale, dpi: 96 * dpr, onLine: !!lc.labelOnLine, indexOnly: !!lc.labelIndexOnly } : null }));
 }
 
@@ -571,7 +543,7 @@ function paint() {
     startRender(target);
   }
   ctx.save();
-  turnContext();              // The map and everything on it turn with Rotate; the legend, scale bar and north arrow do not.
+  turnContext();              // The map and everything on it turn with Rotate; the scale bar and north arrow do not.
   if (mapImage) drawMapImage();
   if (highlight) drawHighlight();
   drawNameStates();           // First Name: the states in the trend chart.
@@ -580,13 +552,12 @@ function paint() {
   if (!dragging) scheduleSaveLastView();
   if (nameChartFollows && !pinch) followMapCenter();   // First Name: the trend chart shows the state at the center.
   const R = furnitureRect();
-  const legendRight = drawLegend(R);
-  drawScaleBar(scaleBarRect(R, legendRight), legendRight);
+  drawScaleBar(scaleBarRect(R));
   drawNorthArrow(R);
   drawMapTip();               // MapTips: on top of everything, upright.
 }
 
-/** Where the legend, scale bar and north arrow go: in the corners of the map area, not of the map frame, which is small on a phone. */
+/** Where the scale bar and north arrow go: in the corners of the map area, not of the map frame, which is small on a phone. */
 function furnitureRect() {
   if (rotation) {             // The turned frame is not a rectangle on the screen; below the prompt, so it does not hide the north arrow.
     const top = ui.prompt.hidden ? 0 : Math.min(H / 2, (ui.prompt.offsetTop + ui.prompt.offsetHeight + 4) * dpr);
@@ -596,14 +567,14 @@ function furnitureRect() {
 }
 
 /** R made narrower so the scale bar stays left of the zoom box when they are at the same height;
- *  when that leaves too little room right of the legend (legendRight), R ends above the zoom box instead. */
-function scaleBarRect(R, legendRight = 0) {
+ *  when that leaves too little room, R ends above the zoom box instead. */
+function scaleBarRect(R) {
   const el = ui.zoomLabel;
   if (!el.textContent || !el.offsetWidth) return R;
   const left = el.offsetLeft * dpr, top = el.offsetTop * dpr, gap = 4 * dpr;
   if (R.bottom <= top - gap || R.right <= left) return R;
   const right = Math.max(R.left + 1, left - gap);
-  if (right - Math.max(R.left, legendRight) < SCALEBAR_ROOM_MM * 96 * dpr / 25.4) return { ...R, bottom: Math.max(R.top + 1, top - gap) };
+  if (right - R.left < SCALEBAR_ROOM_MM * 96 * dpr / 25.4) return { ...R, bottom: Math.max(R.top + 1, top - gap) };
   return { ...R, right };
 }
 const SCALEBAR_ROOM_MM = 45;   // Room the scale bar needs beside the zoom box (its longest bar is SCALEBAR_MAX_MM).
@@ -720,17 +691,15 @@ function niceNumber(max) {
 
 /**
  * Scale bar centered at the bottom of R: 4 black/white segments in feet (under 1 mile) or miles.
- * It moves right if it would overlap the legend (minLeft = the legend's right edge).
  */
-function drawScaleBar(R, minLeft = 0) {
+function drawScaleBar(R) {
   const mpp = metersPerPixel();
   if (!(mpp > 0)) return;
   const pxPerMm = 96 * dpr / 25.4;
   const margin = 2 * pxPerMm;
   ctx.font = uiFont();
-  const minX = minLeft > 0 ? minLeft + 3 * pxPerMm + ctx.measureText('0').width / 2 + 4 * dpr : 0;
   // Shorter than SCALEBAR_MAX_MM if R has less room (keeping space for the end label).
-  const room = R.right - margin - 4 * dpr - ctx.measureText('000 miles').width / 2 - Math.max(minX, R.left + margin);
+  const room = R.right - margin - 4 * dpr - ctx.measureText('000 miles').width / 2 - (R.left + margin);
   const maxPx = Math.max(10 * dpr, Math.min(SCALEBAR_MAX_MM * pxPerMm, room));
   const maxFeet = maxPx * mpp / 0.3048;
   let length, unit, feet;
@@ -746,7 +715,7 @@ function drawScaleBar(R, minLeft = 0) {
   const textH = 15 * dpr;
   const labelW = ctx.measureText(label).width;
   const maxLeft = R.right - margin - 4 * dpr - labelW / 2 - barW;
-  const x = Math.round(Math.min(Math.max((R.left + R.right - barW) / 2, minX), Math.max(minX, maxLeft)));
+  const x = Math.round(Math.min(Math.max((R.left + R.right - barW) / 2, R.left + margin), Math.max(R.left + margin, maxLeft)));
   const y = Math.round(R.bottom - margin - barH);
   ctx.fillStyle = 'rgba(255,255,255,0.784)';
   ctx.fillRect(x - 4 * dpr, y - textH - 4 * dpr, barW + labelW / 2 + 8 * dpr, textH + barH + 8 * dpr);
@@ -808,208 +777,6 @@ function drawNorthArrow(R) {
   ctx.restore();
 }
 
-/**
- * Legend at the lower left of R: the title LEGEND, then one row per layer (LAYER1 first) with a check
- * box (checked = the layer is drawn; a click on the row turns it off or on), its symbol, in its color and size, and the Shape file name.  Point layers show their symbol, line
- * layers a line, polygon layers an outlined square.  A layer with COLOR_FIELD has its name and field, then
- * a row for each range or value.  Returns the legend's right edge (0 if none).
- */
-/** The legend's fold arrow: pointing down while the legend is open, right while it is folded. */
-function drawFoldArrow(x, cy, w, folded) {
-  ctx.save();
-  ctx.fillStyle = '#555';
-  ctx.beginPath();
-  if (folded) { ctx.moveTo(x + w * 0.2, cy - w / 2); ctx.lineTo(x + w, cy); ctx.lineTo(x + w * 0.2, cy + w / 2); }
-  else { ctx.moveTo(x, cy - w * 0.35); ctx.lineTo(x + w, cy - w * 0.35); ctx.lineTo(x + w / 2, cy + w * 0.45); }
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-/** Whether canvas position p is on the legend's title row. */
-function onLegendTitle(p) {
-  const r = legendTitleRect;
-  return !!r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
-}
-
-/** The folded layers of this data folder: {shape file name: true}. */
-function readFoldedLayers() {
-  try {
-    const s = JSON.parse(localStorage.getItem(foldedKey) || '{}');
-    return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
-  } catch {
-    return {};                          // Every list open.
-  }
-}
-
-/** Whether only the name of layer k shows in the legend. */
-function isLegendLayerFolded(k) {
-  return foldedLayers[layerKey(cfg.layers[k])] === true;
-}
-
-/** Fold layer k's legend list to its name, or open it again (the layer stays on the map); remembered in this browser. */
-function foldLegendLayer(k, folded) {
-  const key = layerKey(cfg.layers[k]);
-  if (folded) foldedLayers[key] = true; else delete foldedLayers[key];
-  try { localStorage.setItem(foldedKey, JSON.stringify(foldedLayers)); } catch { /* Not saved: it still works now. */ }
-  hideMapTip();
-  setStatus(`${layerTitle(k)} ${folded ? 'folded in the legend; it is still on the map.' : 'opened in the legend.'}`);
-  invalidate();
-}
-
-/** The layer whose legend fold arrow is at canvas position p, or -1. */
-function legendFoldAt(p) {
-  return legendFoldRects.findIndex((r) => r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h);
-}
-
-/** Fold the legend away to its title row, or open it again; remembered in this browser. */
-function setLegendFolded(folded) {
-  legendFolded = folded;
-  try { localStorage.setItem('drawmap.legendFolded', folded ? '1' : '0'); } catch { /* Not saved: it still works now. */ }
-  hideMapTip();
-  setStatus(folded ? 'Legend folded: tap LEGEND to open it again.' : 'Legend open.');
-  invalidate();
-}
-
-const LEGEND_TITLE = 'LEGEND';
-const LEGEND_ROW_SCALE = 1;             // A legend row is this much of the text's line height (0.8 in DrawMap Web Names; a full line here, so a finger can hit a row's check box).
-const LEGEND_FONT_SCALE = 0.85;         // The legend's text is smaller than the rest (0.8 in DrawMap Web Names).
-function drawLegend(R) {
-  legendRows = cfg ? cfg.layers.map(() => null) : [];
-  legendTitleRect = null;
-  legendTipRects = cfg ? cfg.layers.map(() => null) : [];
-  legendFoldRects = cfg ? cfg.layers.map(() => null) : [];
-  if (!cfg || !data) return 0;
-  const pxPerMm = 96 * dpr / 25.4;
-  const margin = 2 * pxPerMm, pad = 4 * dpr, gap = 6 * dpr;
-  const sampleW = 8 * pxPerMm;
-  ctx.font = uiFont(LEGEND_FONT_SCALE);
-  ctx.textBaseline = 'middle';
-  const textH = 15 * dpr * LEGEND_FONT_SCALE;
-  const rows = legendOrder().flatMap((k) => {      // LAYER_ORDER_BOTTOM_TO_TOP, top layer first.
-    const lc = cfg.layers[k];
-    const size = dotPixels(k);
-    const row = {
-      k, first: true, hasSymbol: true,
-      label: lc.shapePath.split(/[\\/]/).pop().replace(/\.shp$/i, ''),
-      size, color: cssColor(lc.color), isLine: data.layers[k].isLine,
-      polygon: /^POLYGON/.test(data.layers[k].shapeType), symbol: data.layers[k].symbolType,
-      fill: lc.fill ? cssColor(lc.fill, lc.fillOpacity) : null,
-      h: Math.max(textH * LEGEND_ROW_SCALE, Math.min(size, 3 * textH)) + 2 * dpr,
-    };
-    if ((namesOn || topOn) && k === nameLayer) {    // First Name: the name, then a line for each shade.  Top name by state: a line for each name.
-      const list = [{ ...row, hasSymbol: false, h: textH * LEGEND_ROW_SCALE + 2 * dpr, canFold: isLayerVisible(k) }];
-      if (!isLayerVisible(k) || isLegendLayerFolded(k)) return list;
-      for (const nl of nameLegend) list.push({ ...row, first: false, label: nl.label, hasSymbol: !!nl.fill, fill: nl.fill });
-      return list;
-    }
-    if (!lc.colorField) return [row];
-    const list = [{ ...row, label: `${row.label} (${lc.colorField})`, hasSymbol: false, h: textH * LEGEND_ROW_SCALE + 2 * dpr }];
-    if (!isLayerVisible(k)) return list;           // An unchecked layer's symbol list is collapsed.
-    list[0].canFold = true;                        // The arrow beside its name folds the list; the layer stays on the map.
-    if (isLegendLayerFolded(k)) return list;
-    for (const g of lc.colorRanges) {
-      list.push({ ...row, first: false, label: g.label, ...(row.polygon ? { fill: cssColor(g.color, lc.fillOpacity) } : { color: cssColor(g.color) }),
-        ...(g.sizeMm > 0 ? { lineW: Math.max(1, g.sizeMm * 96 * dpr / 25.4) } : {}) });
-    }
-    if (data.layers[k].classCounts[0] > 0) list.push({ ...row, first: false, label: lc.otherLabel || 'other' });
-    for (const g of lc.highlight || []) {            // LAYERn_HIGHLIGHT: a band under a line.
-      const bandW = highlightPixels(lc);
-      list.push({ ...row, first: false, label: g.label, band: cssColor(g.color, lc.highlightOpacity), bandW, h: Math.max(row.h, bandW + 2 * dpr) });
-    }
-    return list;
-  });
-  const textW = Math.max(...rows.map((r) => ctx.measureText(r.label).width));
-  ctx.font = uiFont(LEGEND_FONT_SCALE, true);
-  const titleW = ctx.measureText(LEGEND_TITLE).width, titleH = textH + 4 * dpr;
-  ctx.font = uiFont(LEGEND_FONT_SCALE);
-  const checkW = Math.max(9 * dpr, Math.round(textH * 0.75));
-  const tipW = cfg.layers.some((_, k) => hasMapTip(k)) ? checkW + gap : 0;   // The column of MapTip bubbles.
-  const sx = pad + checkW + gap + tipW;   // Symbol sample, right of the check box (and the MapTip bubble).
-  const arrowW = Math.round(textH * 0.5), sideW = arrowW;   // The fold arrow at the upper left (as much room at the right, so LEGEND stays centered).
-  const titleBoxW = titleW + 2 * (gap + sideW + pad);
-  let shown = legendFolded ? [] : rows;   // Folded: the title row only.
-  const high = () => 2 * pad + titleH + shown.reduce((s, r) => s + r.h, 0);
-  // Too high for the map (the chart is open, or the phone is sideways): the layers' names without their lists.
-  if (high() > R.bottom - R.top - 2 * margin) shown = shown.filter((r) => r.first).map((r) => ({ ...r, canFold: false }));
-  const boxW = legendFolded ? titleBoxW : Math.max(sx + sampleW + gap + textW + pad, pad + titleW + pad, titleBoxW);
-  const boxH = high();
-  const x0 = Math.round(R.left + margin), y0 = Math.round(Math.max(R.top, R.bottom - margin - boxH));
-  ctx.fillStyle = 'rgba(255,255,255,0.784)';
-  ctx.fillRect(x0, y0, boxW, boxH);
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x0 + 0.5, y0 + 0.5, Math.round(boxW) - 1, Math.round(boxH) - 1);
-  ctx.font = uiFont(LEGEND_FONT_SCALE, true);
-  ctx.fillStyle = '#000';
-  ctx.fillText(LEGEND_TITLE, x0 + (boxW - titleW) / 2, y0 + pad + titleH / 2);
-  legendTitleRect = { x: x0, y: y0, w: boxW, h: pad + titleH };
-  if (legendFolded) { const m = 10 * dpr; legendTitleRect = { x: x0 - m, y: y0 - m, w: boxW + 2 * m, h: boxH + 2 * m }; }   // Folded, it is small: taps beside it count.
-  drawFoldArrow(x0 + pad, y0 + pad + titleH / 2, arrowW, legendFolded);
-  ctx.fillStyle = '#000';
-  ctx.font = uiFont(LEGEND_FONT_SCALE);
-  let y = y0 + pad + titleH;
-  shown.forEach((r) => {
-    const cx = x0 + sx + sampleW / 2, cy = y + r.h / 2;
-    const visible = isLayerVisible(r.k);
-    if (r.first) {
-      legendRows[r.k] = { x: x0, y, w: boxW, h: r.h };
-      drawCheckBox(Math.round(x0 + pad), Math.round(cy - checkW / 2), checkW, visible);
-      if (hasMapTip(r.k)) {                                  // The MapTip bubble (on or off).
-        const t = { x: Math.round(x0 + pad + checkW + gap), y: Math.round(cy - checkW / 2), w: checkW, h: checkW,
-          hit: { x: x0 + pad + checkW + gap * 0.2, y, w: checkW + gap * 1.6, h: r.h } };   // Taps: the gaps beside it and the row's height.
-        legendTipRects[r.k] = t;
-        drawMapTipToggle(t.x, t.y, t.w, isMapTipOn(r.k), visible);
-      }
-      if (r.canFold) {                                       // The fold arrow, just left of the name.
-        const ax = x0 + sx + sampleW - arrowW;
-        drawFoldArrow(ax, cy, arrowW, isLegendLayerFolded(r.k));
-        legendFoldRects[r.k] = { x: x0 + sx, y, w: sampleW + gap, h: r.h };   // Taps: all the room left of the name.
-      }
-    } else {
-      legendRows[r.k].h += r.h;                             // A click on a range's row is a click on its layer.
-    }
-    ctx.fillStyle = r.color;
-    ctx.strokeStyle = r.color;
-    if (!r.hasSymbol) {
-      // The first row of a layer with COLOR_FIELD: only its name.
-    } else if (r.polygon) {
-      const s = Math.min(sampleW, textH * LEGEND_ROW_SCALE) * 0.8;
-      if (r.fill) {
-        ctx.fillStyle = r.fill;
-        ctx.fillRect(cx - s / 2, cy - s / 2, s, s);
-      }
-      ctx.lineWidth = r.size;
-      ctx.strokeRect(cx - s / 2, cy - s / 2, s, s);
-    } else if (r.isLine) {
-      if (r.band) {                             // LAYERn_HIGHLIGHT: the band, then the line over it.
-        ctx.save();
-        ctx.strokeStyle = r.band;
-        ctx.lineWidth = r.bandW;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(x0 + sx + r.bandW / 2, cy);
-        ctx.lineTo(x0 + sx + sampleW - r.bandW / 2, cy);
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.lineWidth = r.lineW || r.size;   // lineW: INDEX_SIZE_MM.
-      ctx.lineCap = 'butt';
-      ctx.beginPath();
-      ctx.moveTo(x0 + sx, cy);
-      ctx.lineTo(x0 + sx + sampleW, cy);
-      ctx.stroke();
-    } else {
-      drawSymbol(ctx, r.symbol, cx, cy, Math.min(r.size, 3 * textH));
-    }
-    ctx.fillStyle = visible && isLayerInScale(r.k) ? '#000' : '#808080';   // Gray: off, or outside its scales.
-    ctx.fillText(r.label, x0 + sx + sampleW + gap, cy);
-    y += r.h;
-  });
-  drawLegendDropLine(x0, boxW);           // Dragging a row to reorder the layers.
-  return x0 + boxW;
-}
-
 // ======================================================================================
 // ID mode.  One finger moves the map, also in ID (Rotate: it turns the map); two fingers always zoom.
 function setCursor() {
@@ -1047,7 +814,7 @@ async function identify(p) {
   const halves = cfg.layers.map((_, k) => dotPixels(k) / 2);
   const mpp = metersPerPixel();
   const preferPx = mpp > 0 ? ID_PREFER_POINT_FEET * 0.3048 / mpp : 0;
-  const sel = (await request('nearest', { view: v, x: p.x, y: p.y, halves, preferPx, insidePx: ID_INSIDE_PX * dpr, hidden: cfg.layers.map((_, k) => !isLayerDrawn(k)) })).result;
+  const sel = (await request('nearest', { view: v, x: p.x, y: p.y, halves, preferPx, insidePx: ID_INSIDE_PX * dpr, hidden: cfg.layers.map((_, k) => !isLayerInScale(k)) })).result;
   if (!sel) {
     showMessage('ID', 'There is no map feature in the map area.');
     return;
@@ -1276,13 +1043,6 @@ canvas.addEventListener('pointerdown', (e) => {
   if (touches.size === 2) { dropPresses(); hideMapTip(); startPinch(); return; }
   if (touches.size > 2 || pinch || pinchEnded || e.button !== 0) return;
   hideMapTip();
-  if (onLegendTitle(sp)) { legendClick = -2; return; }   // The legend's title row: fold or open the legend.
-  tipClick = legendTipAt(sp);           // The MapTip bubble in a legend row: that layer's MapTips on or off.
-  if (tipClick >= 0) return;
-  foldClick = legendFoldAt(sp);         // The arrow beside a layer's name: hide or show its list.
-  if (foldClick >= 0) return;
-  legendClick = legendRowAt(sp);
-  if (legendClick >= 0) { legendPress(legendClick, sp); return; }   // On lifting: a tap turns it off or on, a drag moves it.
   if (onNorthArrow(sp)) { arrowTap = true; return; }   // A tap on the north arrow puts north back up.
   if (rotateMode) {                                   // Rotate: the drag turns the map about its middle.
     rotating = { a0: pointerAngle(sp), r0: rotation };
@@ -1298,9 +1058,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
 /** Forget what the finger went down on (a second finger came, or the touch was cancelled). */
 function dropPresses() {
-  legendClick = tipClick = foldClick = -1;
   arrowTap = false;
-  if (legendDrag) { legendDrag = null; canvas.classList.remove('move'); invalidate(); }
 }
 
 canvas.addEventListener('pointermove', (e) => {
@@ -1308,8 +1066,7 @@ canvas.addEventListener('pointermove', (e) => {
   const sp = eventPos(e), p = toFrame(sp);
   if (touches.has(e.pointerId)) touches.set(e.pointerId, sp);
   if (pinch) { if (touches.size >= 2) movePinch(); return; }
-  if (legendDrag) { legendDragMove(sp, mmPx(2)); return; }   // Dragging a legend row.
-  if (e.pointerType === 'mouse') canvas.classList.toggle('legendRow', !dragging && !rotating && (legendRowAt(sp) >= 0 || onLegendTitle(sp) || onNorthArrow(sp)));
+  if (e.pointerType === 'mouse') canvas.classList.toggle('press', !dragging && !rotating && onNorthArrow(sp));
   if (rotating) {
     setRotation(Math.round(rotating.r0 + (pointerAngle(sp) - rotating.a0) * 180 / Math.PI));
     return;
@@ -1349,30 +1106,6 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
   if (rotating) { endRotateDrag(); return; }
-  if (legendClick === -2) {             // Lifted on the legend's title row: fold or open it.
-    legendClick = -1;
-    if (onLegendTitle(sp)) setLegendFolded(!legendFolded);
-    return;
-  }
-  if (tipClick >= 0) {                  // Lifted on the same MapTip bubble: its layer's MapTips on or off.
-    const row = tipClick;
-    tipClick = -1;
-    if (legendTipAt(sp) === row) setMapTip(row, !isMapTipOn(row));
-    return;
-  }
-  if (foldClick >= 0) {                 // Lifted on the same fold arrow: hide or show that layer's list.
-    const row = foldClick;
-    foldClick = -1;
-    if (legendFoldAt(sp) === row) foldLegendLayer(row, !isLegendLayerFolded(row));
-    return;
-  }
-  if (legendClick >= 0) {                // Lifted on the same legend row: a tap on it.
-    const row = legendClick;
-    legendClick = -1;
-    if (legendDragEnd()) return;          // Dragged: the layer moved.
-    if (legendRowAt(sp) === row) toggleLayer(row);
-    return;
-  }
   if (e.button !== 0) return;
   const wasDown = dragging;
   endDrag();
@@ -1512,47 +1245,6 @@ function restoreLastView() {
   setZoom(zoomFactor * Math.min(W / w, H / h));
 }
 
-// ---- Layers on and off (legend check boxes) ----
-/** The name a layer's settings are saved under: its Shape file name, and when an earlier layer draws the
- *  same file (the states as LAYER1 and LAYER6), " (layern)" after it, so each keeps its own (as LayerKey
- *  in DrawMapPC_Names). */
-const layerKey = (lc) => {
-  const fileOf = (l) => l.shapePath.split(/[\\/]/).pop().toLowerCase();
-  const name = fileOf(lc), k = cfg.layers.indexOf(lc);
-  return cfg.layers.slice(0, Math.max(0, k)).some((l) => fileOf(l) === name) ? `${name} (layer${k + 1})` : name;
-};
-
-/** The saved settings of this data folder: {shape file name: true (on) / false (off)}. */
-function readLayerSettings() {
-  try {
-    const s = JSON.parse(localStorage.getItem(layersKey) || '{}');
-    return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
-  } catch {
-    return {};                          // Every layer on rather than no map.
-  }
-}
-
-/** Every layer on, except those saved as off. */
-function loadLayerVisibility() {
-  const saved = readLayerSettings();
-  layerVisible = cfg.layers.map((lc) => saved[layerKey(lc)] !== false);
-}
-
-/** Save this configuration's layers; settings of Shape files not in it are kept. */
-function saveLayerVisibility() {
-  const saved = readLayerSettings();
-  cfg.layers.forEach((lc, k) => { saved[layerKey(lc)] = layerVisible[k]; });
-  try {
-    localStorage.setItem(layersKey, JSON.stringify(saved));
-  } catch (err) {
-    showMessage('Legend', 'The layer settings could not be saved in this browser: ' + err.message);
-  }
-}
-
-function isLayerVisible(k) {
-  return k >= layerVisible.length || layerVisible[k];
-}
-
 /** Ground feet shown by one inch of screen at the current scale (as feetPerInch in worker.js). */
 function currentFeetPerInch() {
   return mapScale > 0 ? (111320 / mapScale / 0.3048) * 96 * dpr : Infinity;
@@ -1563,160 +1255,14 @@ function isLayerInScale(k) {
   return !cfg || k >= cfg.layers.length || inScaleRange(cfg.layers[k], currentFeetPerInch());
 }
 
-/** Whether layer k is drawn now: checked in the legend and within its scales (also for ID and MapTips). */
-function isLayerDrawn(k) {
-  return isLayerVisible(k) && isLayerInScale(k);
-}
-
-/** The layer whose legend row is at canvas position p, or -1. */
-function legendRowAt(p) {
-  return legendRows.findIndex((r) => r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h);
-}
-
-/** Turn layer k off or on, save the choice, and redraw the map. */
-function toggleLayer(k) {
-  if (k < 0 || k >= layerVisible.length) return;
-  layerVisible[k] = !layerVisible[k];
-  if (!layerVisible[k] && highlight && highlight.layerIndex === k) highlight = null;
-  saveLayerVisibility();
-  hideMapTip();
-  const lc = cfg.layers[k];
-  setStatus(`${lc.name} (${lc.shapePath.split(/[\\/]/).pop().replace(/\.shp$/i, '')}) ${layerVisible[k] ? 'shown' : 'hidden'}.`);
-  invalidate();
-}
-
-const LAYER_ORDER_UNDO = "Drag it back to undo.";
-
-// ---- Reorder the layers by dragging in the legend ----
-// Hold a layer's legend row and move it up or down: a black line shows where it will go, and on
-// release the layer moves there (the top row is drawn on top).  A click or tap without moving still
-// turns the layer off or on.  The order is kept in this browser for this data folder, with the
-// configuration file's order of that time: when the file's LAYER_ORDER_BOTTOM_TO_TOP (or its layers)
-// change, the file's order is used again.
-
-/** The drawing order in use, bottom first. */
-function currentDrawOrder() {
-  if (!layerOrder || layerOrder.length !== cfg.layers.length) layerOrder = loadLayerOrder();
-  return layerOrder;
-}
-
-function loadLayerOrder() {
-  const fromCfg = [...cfg.drawOrder];
-  try {
-    const s = JSON.parse(localStorage.getItem(layerOrderKey) || 'null');
-    const o = s && s.cfg === fromCfg.join(',') && Array.isArray(s.order) ? s.order : null;
-    if (o && o.length === fromCfg.length && new Set(o).size === o.length && o.every((k) => Number.isInteger(k) && k >= 0 && k < fromCfg.length)) return o;
-  } catch { /* None saved, or not readable: the file's order. */ }
-  return fromCfg;
-}
-
-function saveLayerOrder() {
-  try {
-    if (layerOrder.join(',') === cfg.drawOrder.join(',')) localStorage.removeItem(layerOrderKey);
-    else localStorage.setItem(layerOrderKey, JSON.stringify({ cfg: cfg.drawOrder.join(','), order: layerOrder }));
-  } catch { /* Not saved: the order still holds until the page is closed. */ }
-}
-
-/** The legend slot (0 = above the top row) nearest canvas height y. */
-function legendSlotAt(y) {
-  const order = legendOrder();
-  for (let j = 0; j < order.length; j++) {
-    const r = legendRows[order[j]];
-    if (r && y < r.y + r.h / 2) return j;
-  }
-  return order.length;
-}
-
-/** The pointer went down on layer k's legend row: a click or the start of a drag. */
-function legendPress(k, sp) {
-  legendDrag = { k, y0: sp.y, active: false, slot: 0 };
-}
-
-/** The pointer moved while a legend row is held (slop: how far before it counts as a drag). */
-function legendDragMove(sp, slop) {
-  if (!legendDrag.active && Math.abs(sp.y - legendDrag.y0) > slop) {
-    legendDrag.active = true;
-    hideMapTip();
-  }
-  if (!legendDrag.active) return;
-  const slot = legendSlotAt(sp.y);
-  if (slot !== legendDrag.slot) { legendDrag.slot = slot; invalidate(); }
-  canvas.classList.add('move');
-  setStatus(`Let go to move ${layerTitle(legendDrag.k)} here in the legend (the top row is drawn on top).`);
-}
-
-/** The pointer came up after legendPress: true if the row was dragged (and the layer moved). */
-function legendDragEnd() {
-  const d = legendDrag;
-  legendDrag = null;
-  if (!d || !d.active) return false;
-  canvas.classList.remove('move');
-  moveLayer(d.k, d.slot);
-  return true;
-}
-
-/** Move layer k to legend slot (before that row; the row count = the bottom). */
-function moveLayer(k, slot) {
-  const order = legendOrder();                 // Top first.
-  const from = order.indexOf(k);
-  if (from < 0) return;
-  if (slot > from) slot--;
-  slot = Math.max(0, Math.min(order.length - 1, slot));
-  if (slot === from) { setStatus(`${layerTitle(k)} was not moved.`); invalidate(); return; }
-  order.splice(from, 1);
-  order.splice(slot, 0, k);
-  layerOrder = order.reverse();                // Bottom first.
-  saveLayerOrder();
-  setStatus(`${layerTitle(k)} moved${slot === 0 ? ' to the top' : slot === order.length - 1 ? ' to the bottom' : ''}.  ${LAYER_ORDER_UNDO}`);
-  invalidate();
-}
-
-/** While a legend row is dragged: the row shaded and a black line where it will go. */
-function drawLegendDropLine(x0, boxW) {
-  if (!legendDrag || !legendDrag.active || !legendRows[legendDrag.k]) return;
-  const order = legendOrder();
-  const last = legendRows[order[order.length - 1]];
-  const y = legendDrag.slot < order.length ? legendRows[order[legendDrag.slot]].y : last.y + last.h;
-  const r = legendRows[legendDrag.k];
-  ctx.fillStyle = 'rgba(0,0,0,0.24)';
-  ctx.fillRect(r.x, r.y, r.w, r.h);
-  ctx.fillStyle = '#000';
-  const w = Math.max(2, Math.round(2 * dpr));
-  ctx.fillRect(x0 + 2, Math.round(y - w / 2), boxW - 4, w);
-}
-
-/** A check box at (x, y): white square, dark border, and a check mark if checked. */
-function drawCheckBox(x, y, size, checked) {
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(x, y, size, size);
-  ctx.strokeStyle = 'rgb(80,80,80)';
-  ctx.lineWidth = Math.max(1, Math.round(dpr));
-  ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, size - ctx.lineWidth, size - ctx.lineWidth);
-  if (!checked) return;
-  ctx.strokeStyle = '#000';
-  ctx.lineWidth = Math.max(1.5 * dpr, size / 7);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x + size * 0.22, y + size * 0.52);
-  ctx.lineTo(x + size * 0.42, y + size * 0.72);
-  ctx.lineTo(x + size * 0.78, y + size * 0.28);
-  ctx.stroke();
-  ctx.lineCap = 'butt';
-  ctx.lineJoin = 'miter';
-}
-
 // ---- MapTips (LAYERn_MAPTIP) ----
 // On the phone a tap takes the place of the mouse: when no tool is on, the feature tapped shows its box until the next touch.
-// While the mouse is within MAPTIP_FEET of a feature of a layer with MAPTIP (shown, and its
-// MapTips switched on), a small box above the feature shows its MAPTIP fields side by side on one
-// line, in the layer's MAPTIP_COLOR at MAPTIP_OPACITY (default the LEGEND box's white at 78%), with
-// the LEGEND box's thin border.  It goes when the mouse moves away, the map moves or the mouse
+// While the mouse is within MAPTIP_FEET of a feature of a layer with MAPTIP (within its
+// scales), a small box above the feature shows its MAPTIP fields side by side on one
+// line, in the layer's MAPTIP_COLOR at MAPTIP_OPACITY (default white at 78%), with
+// a thin border.  It goes when the mouse moves away, the map moves or the mouse
 // leaves the map; near another feature it shows that one.  Only the record under the mouse is read
 // from the .DBF (see mapTip in worker.js).  As MainForm.MapTips.vb in DrawMapPC.
-// Each MAPTIP layer's MapTips are switched on or off with the speech bubble in its legend
-// row; the switches are kept in this
-// browser for each data folder, like the layers' own on/off.  Every MAPTIP layer starts on.
 const MAPTIP_FONT_SCALE = 0.72;   // The MapTip text is smaller than the rest, with little room above and below: a box about 2/3 as high (as in Windows).
 const MAPTIP_FEET = 10;
 const MAPTIP_FINGER_MM = 4;       // A finger is not as exact as a mouse: a tap reaches at least 4 mm on the screen.
@@ -1725,54 +1271,8 @@ let mapTipBusy = false;         // A request is out ...
 let mapTipNext = null;          // ... and the latest mouse position waits for it.
 let mapTipGen = 0;              // Raised when the box is hidden, so an answer still on its way is dropped.
 let mapTipError = false;        // A MapTip problem was shown (once per folder).
-let mapTipOn = [];
-let mapTipsKey = '';            // localStorage key of the open data folder's MapTip switches.
-let legendTipRects = [];        // Per layer: its legend bubble {x, y, w, h}, or null.
 
 function hasMapTip(k) { return !!cfg && k >= 0 && k < cfg.layers.length && cfg.layers[k].mapTipFields.length > 0; }
-function isMapTipOn(k) { return hasMapTip(k) && (k >= mapTipOn.length || mapTipOn[k]); }
-function layerTitle(k) {
-  const lc = cfg.layers[k];
-  return `${lc.name} (${lc.shapePath.split(/[\\/]/).pop().replace(/\.shp$/i, '')})`;
-}
-
-function readMapTipSettings() {
-  try {
-    const s = JSON.parse(localStorage.getItem(mapTipsKey) || '{}');
-    return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
-  } catch {
-    return {};                          // All on rather than none.
-  }
-}
-
-function saveMapTipSwitches() {
-  const saved = readMapTipSettings();
-  cfg.layers.forEach((lc, k) => { if (hasMapTip(k)) saved[layerKey(lc)] = mapTipOn[k]; });
-  try {
-    localStorage.setItem(mapTipsKey, JSON.stringify(saved));
-  } catch (err) {
-    showMessage('MapTips', 'The MapTip settings could not be saved in this browser: ' + err.message);
-  }
-}
-
-/** After loading: the switches. */
-function setupMapTips() {
-  hideMapTip();
-  mapTipError = false;
-  const saved = readMapTipSettings();
-  mapTipOn = cfg.layers.map((lc) => saved[layerKey(lc)] !== false);
-}
-
-/** Switch the MapTips of layer k (a MAPTIP layer) on or off, save it, and redraw the legend. */
-function setMapTip(k, on) {
-  if (!hasMapTip(k)) return;
-  mapTipOn[k] = on;
-  saveMapTipSwitches();
-  hideMapTip();
-  setStatus(`MapTips ${on ? 'on' : 'off'} for ${layerTitle(k)}.`);
-  invalidate();
-}
-
 function hideMapTip() {
   mapTipGen++;
   mapTipNext = null;
@@ -1785,7 +1285,7 @@ function mapTipViewKey() { return `${offsetX},${offsetY},${mapScale},${rotation}
 /** The mouse is at map-frame position p: ask the worker for the MapTip there (one request at a time). */
 function updateMapTip(p) {
   if (!data || !cfg || mapScale <= 0) return;
-  const tips = cfg.layers.map((lc, k) => isMapTipOn(k) && isLayerDrawn(k)
+  const tips = cfg.layers.map((lc, k) => hasMapTip(k) && isLayerInScale(k)
     ? { fields: lc.mapTipFields, fieldNames: lc.mapTipFieldNames, comma: lc.mapTipComma, format: lc.mapTipFormat } : null);
   if (!tips.some((t) => t)) { hideMapTip(); return; }
   if (mapTipBusy) { mapTipNext = p; return; }
@@ -1846,50 +1346,6 @@ function drawMapTip() {
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   ctx.fillStyle = '#000';
   lines.forEach((t, i) => ctx.fillText(t, x + pad, y + padY + textH * (i + 0.5)));
-}
-
-/** The layer whose legend MapTip bubble is at canvas position p, or -1. */
-function legendTipAt(p) {
-  return legendTipRects.findIndex((r) => r && p.x >= r.hit.x && p.x < r.hit.x + r.hit.w && p.y >= r.hit.y && p.y < r.hit.y + r.hit.h);
-}
-
-/** The legend bubble: yellow with three dots when on, white with a red slash when off; faded while the layer is hidden. */
-function drawMapTipToggle(x, y, size, on, shown) {
-  const h = size * 0.72, tail = size * 0.28, rad = size * 0.18;
-  ctx.save();
-  ctx.globalAlpha = shown ? 1 : 110 / 255;
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.arcTo(x + size, y, x + size, y + h, rad);
-  ctx.arcTo(x + size, y + h, x, y + h, rad);
-  ctx.lineTo(x + size * 0.45, y + h);
-  ctx.lineTo(x + size * 0.22, y + h + tail);            // The tail, lower left.
-  ctx.lineTo(x + size * 0.25, y + h);
-  ctx.arcTo(x, y + h, x, y, rad);
-  ctx.arcTo(x, y, x + size, y, rad);
-  ctx.closePath();
-  ctx.fillStyle = on ? 'gold' : '#fff';
-  ctx.fill();
-  ctx.strokeStyle = on ? 'rgb(60,60,60)' : 'gray';
-  ctx.lineWidth = Math.max(1, dpr);
-  ctx.stroke();
-  if (on) {
-    ctx.fillStyle = 'rgb(60,60,60)';
-    const d = Math.max(1.5 * dpr, size * 0.12);
-    for (let i = 1; i <= 3; i++) {
-      ctx.beginPath();
-      ctx.arc(x + size * i / 4, y + h / 2, d / 2, 0, 2 * Math.PI);
-      ctx.fill();
-    }
-  } else {
-    ctx.strokeStyle = 'firebrick';
-    ctx.lineWidth = Math.max(1.5 * dpr, size / 8);
-    ctx.beginPath();
-    ctx.moveTo(x + size * 0.1, y + h + tail * 0.5);
-    ctx.lineTo(x + size * 0.9, y);
-    ctx.stroke();
-  }
-  ctx.restore();
 }
 
 // ---- Tools: the drop-down list with the help ----
@@ -2023,7 +1479,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=17');
+    const m = await import('./testhooks.js?v=18');
     m.install({ openFolder, request, namesRequest, getState, setView, invalidate });
     return;
   }
@@ -2059,7 +1515,7 @@ async function start() {
 //   and stays open:
 //
 //   1 Map:     the states are shaded light to dark in up to five groups with about the same number
-//              of states each; the legend gives each group's range.  The shade is the babies per
+//              of states each; the key gives each group's range.  The shade is the babies per
 //              10,000 of that sex (so big and small states compare fairly), the name's rank in the
 //              state, or the number of babies.  A gray state had fewer than 5 such babies in each
 //              year: the Social Security file leaves those out, so the number is not known (not 0).
@@ -2101,7 +1557,7 @@ let nameReading = null;             // The names file being read (a Promise), or
 let nameStateOf = [];               // Per feature of the layer: its state in nameIdx.states, or -1.
 let namesOn = false;                // A name is shown on the map.
 let nameFill = null;                // Per feature: its shade (null = not filled).
-let nameLegend = [];                // The legend lines under the layer: {label, fill} (fill null = text only).
+let nameLegend = [];                // The lines of the key: {label, fill} (fill null = text only).
 let nameStats = [];                 // Per state of nameIdx: {count, total, rank}.
 let nameIds = [], nameTitle = '', nameSex = NAME_GIRLS, nameYear0 = 0, nameYear1 = 0, nameShow = NAME_COUNT;
 const NAME_START_FROM = 2000, NAME_START_TO = 2025;    // The years the window opens with the first time (kept within the names file's years).
@@ -2120,7 +1576,7 @@ const namesPending = new Map();
 let namesNextId = 1;
 function namesRequest(type, payload) {
   if (!namesWorker) {
-    namesWorker = new Worker(new URL('./namesworker.js?v=17', import.meta.url), { type: 'module' });
+    namesWorker = new Worker(new URL('./namesworker.js?v=18', import.meta.url), { type: 'module' });
     namesWorker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { ui.progress.value = m.percent; return; }
@@ -2303,7 +1759,7 @@ async function findName(asked, listPlace = null) {
   if (!problem && asked) { if (listPlace === null) startNameChart(); else startListedChart(listPlace); }
 }
 
-/** The bar under the map while a name is shown: its summary, and the key of the shades (the legend is folded on a phone). */
+/** The bar under the map while a name is shown: its summary, and the key of the shades. */
 function showNameBar() {
   const bar = $('nameBar');
   bar.hidden = !namesOn;
@@ -2336,7 +1792,6 @@ async function setName(text, sex, y0, y1, show) {
   nameStats = res.stats;
   shadeStates();
   namesOn = true;
-  if (!isLayerVisible(nameLayer)) toggleLayer(nameLayer);     // Turned off in the legend: on again, or nothing would show.
   hideMapTip();
   invalidate();
   for (const s of nameChart.slice()) {                        // The chart follows the name.
@@ -2427,7 +1882,6 @@ async function nameSummary() {
   const onMap = new Set(nameStateOf);
   const offMap = shown.filter((s) => !onMap.has(s)).map((s) => nameIdx.states[s]);
   if (offMap.length > 0 && offMap.length <= 6) t += `  Not on this map: ${offMap.join(', ')}.`;
-  if (!isLayerVisible(nameLayer)) t += '  Check the states layer in the legend to see them.';
   return t;
 }
 
@@ -2463,7 +1917,7 @@ async function stateFeatureAt(lon, lat) {
 
 /** The feature of the names layer under map-frame position p, or -1. */
 async function nameFeatureAt(p) {
-  if (!isLayerDrawn(nameLayer)) return -1;
+  if (!isLayerInScale(nameLayer)) return -1;
   computeTransform(W, H);
   return (await request('polygonAt', { k: nameLayer, view: currentView(0, { x: 0, y: 0 }), x: p.x, y: p.y })).feature;
 }
@@ -2537,7 +1991,7 @@ async function followMapCenter() {
   try {
     for (;;) {
       const at = `${centerLon},${centerLat},${nameSeq}`;
-      if (!nameChartFollows || !namesOn || !data || at === nameFollowedAt || !isLayerDrawn(nameLayer)) return;
+      if (!nameChartFollows || !namesOn || !data || at === nameFollowedAt || !isLayerInScale(nameLayer)) return;
       const f = await stateFeatureAt(centerLon, centerLat);
       if (!nameChartFollows || !namesOn) return;
       if (f >= 0 && !(nameChart.length === 1 && nameChart[0].state === nameStateOf[f])) {
@@ -2611,7 +2065,7 @@ function updateNameChart() {
 
 /** The states in the chart, outlined in their colors on the map (with a white edge). */
 function drawNameStates() {
-  if (!namesOn || !nameChart.length || !isLayerDrawn(nameLayer)) return;
+  if (!namesOn || !nameChart.length || !isLayerInScale(nameLayer)) return;
   ctx.save();
   ctx.lineJoin = 'round';
   for (const s of nameChart) {
@@ -3480,17 +2934,14 @@ async function showTopNames() {
   $('tnList').value = year;
   $('tnInfo').textContent = !rows.length ? `No names in ${year}.`
     : `${rows[0].name} is first in ${rows[0].states} of ${rows.reduce((n, r) => n + r.states, 0)} states.  ${rows.length === 1 ? 'No other name is first.' : `${rows.length} names are first somewhere.`}`;
-  $('tnKey').replaceChildren(...nameLegend.filter((l) => l.fill).map((l) => {      // The legend is folded on a phone.
+  $('tnKey').replaceChildren(...nameLegend.filter((l) => l.fill).map((l) => {      // The key of the colors.
     const s = document.createElement('span'), box = document.createElement('i');
     box.style.background = l.fill;
     s.append(box, l.label);
     return s;
   }));
   nameVersion++;
-  if (!topOn) {
-    topOn = true;
-    if (!isLayerVisible(nameLayer)) toggleLayer(nameLayer);
-  }
+  topOn = true;
   hideMapTip();
   invalidate();
 }
@@ -3557,7 +3008,7 @@ function labelSpot(part) {
 /** The names on the states: the big states first, and no name over another.  A name that is much wider than its state is left out. */
 function drawTopLabels() {
   topLabels = [];
-  if (!topOn || !topSpots || !isLayerDrawn(nameLayer)) return;
+  if (!topOn || !topSpots || !isLayerInScale(nameLayer)) return;
   const t = topTables[topSex], first = topPlace(0), taken = [];
   ctx.save();
   ctx.textAlign = 'center';
@@ -3651,7 +3102,7 @@ $('tnCancel').onclick = closeToolWin;
 function getState() {
   return { cfg, data, zoomFactor, centerLon, centerLat, W, H, dpr, mapImageView, renderBusy, symbols: cfg ? symbolsForWorker() : null,
     toScreen: (lon, lat) => toScreen(lon, lat),
-    names: { on: namesOn, birth: birthView, birthFigures, birthText, partBabies, title: nameTitle, sex: nameSex, years: [nameYear0, nameYear1], chart: nameChart.map((s) => nameStateText(s.state)), keyCounts: nameChart.map((s) => nameKeyCount(s)), legend: { title: legendTitleRect, rows: legendRows, folds: legendFoldRects.filter(Boolean).length }, compare: compareView.series.map((s) => ({ title: s.title, state: nameStateText(s.state), key: nameKeyCount(s, compareView) })), parked: nameListParked(), follows: nameChartFollows, list: nameListRows, idx: nameIdx, top: { on: topOn, year: topYear, sex: topSex, legend: nameLegend, labels: topLabels, spots: topSpots, fill: nameFill, tip: mapTip && mapTip.text } } };
+    names: { on: namesOn, birth: birthView, birthFigures, birthText, partBabies, title: nameTitle, sex: nameSex, years: [nameYear0, nameYear1], chart: nameChart.map((s) => nameStateText(s.state)), keyCounts: nameChart.map((s) => nameKeyCount(s)), compare: compareView.series.map((s) => ({ title: s.title, state: nameStateText(s.state), key: nameKeyCount(s, compareView) })), parked: nameListParked(), follows: nameChartFollows, list: nameListRows, idx: nameIdx, top: { on: topOn, year: topYear, sex: topSex, legend: nameLegend, labels: topLabels, spots: topSpots, fill: nameFill, tip: mapTip && mapTip.text } } };
 }
 function setView(z, lon, lat) {
   if (lon !== undefined) { centerLon = lon; centerLat = lat; }

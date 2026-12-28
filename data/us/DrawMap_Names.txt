@@ -32,7 +32,7 @@ LAYER2_MAPTIP_FORMAT={ROAD_CLASS}[ {ROADNUM}][, {ROADNAME}]
 
 'Population density: people per square mile of land (POP2025, the Census Bureau's July 2025 estimate, divided
 'by the land area; water does not count).  LAYER3 colors the states, LAYER4 the counties.  The counties are
-'drawn over the states, so uncheck LAYER4 in the legend to see the states.  Both are drawn under the
+'drawn over the states.  Both are drawn under the
 'roads, with LAYER1's state lines on top.  Puerto Rico and the territories have no population here, so they
 'are not colored.
 LAYER_ORDER_BOTTOM_TO_TOP=3,4,2,1

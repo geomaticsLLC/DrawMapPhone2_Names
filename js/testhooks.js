@@ -3,8 +3,8 @@
 // data folder and offers window.drawmapTest for automated checks; every check reports counts
 // and timings only, never the contents of the files.
 
-import { HttpFolder, folderFromFileList } from './sources.js?v=17';
-import { utmToLatLon, latLonToUtm, geodeticDistance } from './geo.js?v=17';
+import { HttpFolder, folderFromFileList } from './sources.js?v=18';
+import { utmToLatLon, latLonToUtm, geodeticDistance } from './geo.js?v=18';
 
 export function install(app) {
   const t = {
@@ -59,7 +59,7 @@ export function install(app) {
       return (await app.request('idTest', { samples, halves })).results;
     },
     /**
-     * ID with layers turned off in the legend: the same 'nearest' request the ID click sends, at a
+     * ID with layers left out: the same 'nearest' request the ID click sends, at a
      * grid of screen points on a 1600 x 1000 map at the given zoom, once with every layer on, once
      * with each layer off in turn, with only one layer on, and with all off.  Counts only.
      */

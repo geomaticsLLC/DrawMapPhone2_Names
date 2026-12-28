@@ -4,7 +4,7 @@ DrawMapWeb_Names for phones and tablets: how popular a first name is, state by s
 It has the same tools, laid out for fingers and a small screen.
 
 - One row of buttons: **Names ▾**, **Full**, **+**, **−**, **◀ Prev**, **Next ▶**, **ID** and **Tools ▾** (on narrow phones Prev and Next show only their arrows). **Names** is blue while one of its tools is on.
-- **Names ▾** shows a list of check boxes under the buttons; it stays until **Names** is tapped again. Only one box can be checked:
+- **Names ▾** shows a list of check boxes, one tool to a line, above the map (beside it when the phone is sideways); it stays until **Names** is tapped again. Only one box can be checked:
   checking another unchecks the one before and ends it. A tap on the checked one goes back to its window, or ends it when that is on the screen.
 - The list has **Name**, **Least popular**, **Most popular** and **Compare names**. After **Show**, or a tap on a
   name in a list, the map comes back with the name's figures and shades under it, then the trend chart.
@@ -17,12 +17,12 @@ It has the same tools, laid out for fingers and a small screen.
   **New / Vanished** lists the names that are in the file for the first, or the last, time in the years chosen.
 - The trend chart is kept low so the map stays large: its hint and **Clear**, **Save CSV…** and **Cancel** are on one
   line under it. The hint **Gap: under 5** means a year with fewer than 5 babies, which is not in the names file.
-- The buttons are 32 pixels high, and so are the rows of the Names list; those of the Tools menu are 38; the rows of the name lists are higher (40), for a finger.
+- The buttons are 32 pixels high, the rows of the Names list 24, and those of the Tools menu 38; the rows of the name lists are higher (40), for a finger.
 - Drag with one finger to move the map; spread or pinch two fingers, or double-tap, to zoom.
 - A tap on a state shows its MapTip and, when a name is on the map, puts the state in the chart or takes it off.
 - **ID** shows the record of the line or polygon you tap; it stays on until you tap **ID** again.
-- **Tools ▾** has the help. The speech bubble in a legend row turns that layer's MapTips off or on; drag a layer back to undo a move.
-- The legend starts folded on a phone: tap LEGEND to open it.
+- **Tools ▾** has the help.
+- There is no legend: every layer is always on, in the order of the settings file, and so are the MapTips. The help says what the colors mean; the key of a name's shades is under the map.
 - The scale box shows feet to one inch of screen, or miles above 5,280 ft, for example `1" = 2.5 mi`.
 - **Go to** in a list finds the first name that starts with the letters typed.
 
@@ -54,8 +54,6 @@ What is downloaded, in this order:
 | States | 1 MB | First. The map is then on the screen and every button works. |
 | Counties, major roads | 13 MB | Next, one after another, the smallest first. They wait while the names are being read. |
 | Names | 9 MB | The first time a names button is used. |
-
-A layer that is turned off in the legend is not downloaded until it is turned on.
 
 The files are kept in the browser (`js/keep.js`), so a later visit reads them from the phone. `data/us/files.json`, which
 is always asked for again, has a hash of each file; a file whose hash has changed is downloaded again. The browser may
