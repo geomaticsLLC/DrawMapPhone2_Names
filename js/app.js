@@ -9,9 +9,9 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=20';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=20';
-import { geodeticDistance } from './geo.js?v=20';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=21';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=21';
+import { geodeticDistance } from './geo.js?v=21';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -34,7 +34,7 @@ const HELP_TEXT =
   'Name: type a first name (spellings joined with + are added together), choose Girls or Boys, the years and what to shade by, and tap Show.  ' +
   'The states are shaded light to dark, with the key and the trend chart under the map.  The chart follows the state at the middle of the map until you tap a state: ' +
   'then it holds the states you tap, up to six, and a tap on one of them takes it off.  A tap also shows the state\'s figures.  ' +
-  'Put a finger on the chart to see a year\'s figures.  Name goes back to the name and years.  Clear empties the chart, Save CSV downloads its figures, Cancel closes it, and End ends First Name.\n' +
+  'Put a finger on the chart to see a year\'s figures.  Name goes back to the name and years.  Clear empties the chart, Save CSV downloads its figures, and Cancel closes it.  To end First Name, uncheck its tool in the Names list.\n' +
   'Origin (beside the name under the map): where the name comes from and its history, from Wikipedia or Wiktionary.  Only the name is sent to them, and only when you tap Origin.  Rare names are often not there.\n' +
   'Least popular and Most popular: every name with its number of babies, the fewest or the most first, for a state (at first the one at the middle of the map) or All.  ' +
   'Name and Count sort the list; tap again to reverse it.  Go to jumps to the first name that starts with the letters you type.  ' +
@@ -57,7 +57,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261227:21.3';
+const PUBLISHED = '20261227:21.4';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -72,7 +72,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=20', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=21', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1479,7 +1479,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=20');
+    const m = await import('./testhooks.js?v=21');
     m.install({ openFolder, request, namesRequest, getState, setView, invalidate });
     return;
   }
@@ -1576,7 +1576,7 @@ const namesPending = new Map();
 let namesNextId = 1;
 function namesRequest(type, payload) {
   if (!namesWorker) {
-    namesWorker = new Worker(new URL('./namesworker.js?v=20', import.meta.url), { type: 'module' });
+    namesWorker = new Worker(new URL('./namesworker.js?v=21', import.meta.url), { type: 'module' });
     namesWorker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { ui.progress.value = m.percent; return; }
@@ -1659,7 +1659,7 @@ async function readNames() {
 }
 
 /** The Name button: open the window over the top of the map.  Show puts it away, so the map and
- *  the chart have the room; the button brings it back, and puts it away again, while a name is shown.  Cancel (or End) ends
+ *  the chart have the room; the button brings it back, and puts it away again, while a name is shown.  Cancel (or unchecking its box) ends
  *  First Name.  quiet: a name was tapped in a list, so the window does not show and no keyboard opens. */
 async function openFirstName(quiet = false) {
   if (!data || nameLayer < 0) return;
@@ -2313,7 +2313,6 @@ $('fnPanel').addEventListener('keydown', (e) => {            // Enter anywhere i
   findName(true);
 });
 $('nbList').onclick = () => { if (nameListParked()) unparkNameList(); };
-$('nbEnd').onclick = closeToolWin;
 
 // ---- Origin: where the name on the map comes from, and its history ----
 // Read from Wikipedia's article about the name, or when it has none from the name's entry in Wiktionary.  Nothing is
