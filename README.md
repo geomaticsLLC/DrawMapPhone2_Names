@@ -20,9 +20,9 @@ It has the same tools, laid out for fingers and a small screen.
 - The buttons are 32 pixels high, the rows of the Names list 24, and those of the Tools menu 38; the rows of the name lists are higher (40), for a finger.
 - Drag with one finger to move the map; spread or pinch two fingers, or double-tap, to zoom.
 - A tap on a state shows its MapTip and, when a name is on the map, puts the state in the chart or takes it off.
-- **ID** shows the record of the line or polygon you tap; it stays on until you tap **ID** again.
+- **ID** shows the record of the state you tap; it stays on until you tap **ID** again.
 - **Tools ▾** has the help.
-- There is no legend: every layer is always on, in the order of the settings file, and so are the MapTips. The help says what the colors mean; the key of a name's shades is under the map.
+- The map shows only the states: no roads, counties or legend. The key of a name's shades is under the map.
 - The scale box shows feet to one inch of screen, or miles above 5,280 ft, for example `1" = 2.5 mi`.
 - **Go to** in a list finds the first name that starts with the letters typed.
 
@@ -41,8 +41,8 @@ The settings and how the names are counted are described in the README of DrawMa
 This site has no map data of its own. `data/us/files.json` lists the files of DrawMapWeb_Names
 (`/DrawMapWeb_Names/data/us/`), so both sites must be on the same address, and DrawMapWeb_Names must stay
 published. After its data changes, run `tools/make-manifest.ps1` here and publish. The settings file is this site's
-own, `data/us/DrawMap_Names.txt`: it has the same four layers as that of DrawMapWeb_Names. Neither app draws the lakes, rivers
-and small streams (`make-manifest.ps1` leaves their files out of the list). A change to the settings there must be made here too.
+own, `data/us/DrawMap_Names.txt`: it has one layer, the states. `make-manifest.ps1` leaves the files
+of the roads and counties, and of the lakes, rivers and small streams, out of the list.
 After a new names file, first run `tools/make-names-packed.ps1` in DrawMapWeb_Names: it writes the compact copy
 (`COMBINED-Sorted.txt.gz.namesz`, 9 MB) that this app reads instead of the 28 MB file. It holds the same figures. If it
 is missing, or was made from another names file, the app reads the names file itself.
@@ -52,7 +52,6 @@ What is downloaded, in this order:
 | What | Size | When |
 |---|---|---|
 | States | 1 MB | First. The map is then on the screen and every button works. |
-| Counties, major roads | 13 MB | Next, one after another, the smallest first. They wait while the names are being read. |
 | Names | 9 MB | The first time a names button is used. |
 
 The files are kept in the browser (`js/keep.js`), so a later visit reads them from the phone. `data/us/files.json`, which

@@ -11,7 +11,7 @@
 param(
     [string]$Root = (Join-Path $PSScriptRoot '..\data'),
     [string]$Shared = (Join-Path $PSScriptRoot '..\..\DrawMapWeb_Names\data'),
-    [string]$LeaveOut = '^US_(Lakes|Rivers|Small_Streams)'      # Layers this app does not draw: not listed.
+    [string]$LeaveOut = '^US_(Lakes|Rivers|Small_Streams|Major_Roads)|_us_county_'      # Layers this app does not draw: not listed.
 )
 
 function Get-Head([IO.FileInfo]$f) {

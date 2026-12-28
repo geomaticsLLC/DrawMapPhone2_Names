@@ -9,9 +9,9 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=18';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=18';
-import { geodeticDistance } from './geo.js?v=18';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=19';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=19';
+import { geodeticDistance } from './geo.js?v=19';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -27,7 +27,7 @@ const DOUBLE_TAP_MM = 8;
 const HELP_TEXT =
   'Move the map: drag it with one finger.\n' +
   'Zoom: spread two fingers to zoom in, pinch them to zoom out; double-tap to zoom in; or use + and −.\n' +
-  'ID: tap it, then tap a line, or inside a polygon, to see its record.  Close keeps ID on; Cancel, or ID again, stops it.\n' +
+  'ID: tap it, then tap a state to see its record.  Close keeps ID on; Cancel, or ID again, stops it.\n' +
   'Full: shows the whole map again.  ◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   '\n' +
   'Names ▾ shows the list of the first names tools; tap Names again to hide it.  Only one tool can be checked: checking another ends the one before.  Tap the checked tool to go back to its window; when its window is on the screen, the tap unchecks it and ends it.\n' +
@@ -48,8 +48,7 @@ const HELP_TEXT =
   'The years are the same everywhere.  A name given to fewer than 5 babies in a state in a year is not in the Social Security file: "fewer than 5" is not 0.\n\n' +
   'Tools ▾:\n' +
   '  How to use DrawMap Phone Names: this page.\n\n' +
-  'MapTips: with no tool on, tap a road or a county for a small box with its name or figures.  It goes at the next touch.\n' +
-  'Colors: the counties are shaded by people per square mile, darker where there are more; interstates are red, US highways orange, state highways green and other major roads gray.\n' +
+  'MapTips: with no tool on, tap a state for a small box with its people and people per square mile.  It goes at the next touch.\n' +
   'Rotate (under the north arrow): drag one finger on the map to turn it, or type the degrees.  Tap the north arrow for north up.\n' +
   'The map view is kept in this browser on this phone.';
 
@@ -57,7 +56,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261227:21.1';
+const PUBLISHED = '20261227:21.2';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -72,7 +71,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=18', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=19', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1479,7 +1478,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=18');
+    const m = await import('./testhooks.js?v=19');
     m.install({ openFolder, request, namesRequest, getState, setView, invalidate });
     return;
   }
@@ -1576,7 +1575,7 @@ const namesPending = new Map();
 let namesNextId = 1;
 function namesRequest(type, payload) {
   if (!namesWorker) {
-    namesWorker = new Worker(new URL('./namesworker.js?v=18', import.meta.url), { type: 'module' });
+    namesWorker = new Worker(new URL('./namesworker.js?v=19', import.meta.url), { type: 'module' });
     namesWorker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { ui.progress.value = m.percent; return; }
