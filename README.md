@@ -5,7 +5,7 @@ It has the same tools, laid out for fingers and a small screen.
 
 - One row of buttons: **Names ▾**, **Full**, **+**, **−**, **◀ Prev**, **Next ▶**, **ID** and **Tools ▾** (on narrow phones Prev and Next show only their arrows). **Names** is blue while one of its tools is on.
 - **Names ▾** shows a list of check boxes, one tool to a line, over the upper left corner of the map; a tool's window opens below it (beside it when the phone is sideways). It stays until **Names** is tapped again. Only one box can be checked:
-  checking another unchecks the one before and ends it. A tap on the checked one goes back to its window, or ends it when that is on the screen.
+  checking another unchecks the one before and ends it. A tap on the checked one goes back to its window, or ends it when that is on the screen. **Name** then clears the name from the map, with its figures and chart, ready for another one.
 - The list has **Name**, **Least popular**, **Most popular** and **Compare names**. After **Show**, or a tap on a
   name in a list, the map comes back with the name's figures and shades under it, then the trend chart.
   **◀ List** goes back to the list, and unchecking the tool in the Names list takes the name off the map.
