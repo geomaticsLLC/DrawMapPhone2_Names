@@ -24,7 +24,9 @@ It has the same tools, laid out for fingers and a small screen.
   name and its sections on origin and use, or the name's entry in Wiktionary. Only the name is sent there, and only when **Origin** is
   tapped. Rare names are often in neither.
 - **ID** shows the record of the state you tap; it stays on until you tap **ID** again.
-- **Tools ▾** has the help.
+- **Tools ▾** has **Save screen as PDF** and the help.
+- **Save screen as PDF** saves the whole screen as it is, the map with the boxes open on it, as a one-page PDF file
+  (`DrawMap_Names_` with the date and time) in the browser's downloads. It is made on the phone; nothing is sent.
 - The map shows only the states: no roads, counties or legend. The key of a name's shades is under the map.
 - The scale box shows feet to one inch of screen, or miles above 5,280 ft, for example `1" = 2.5 mi`.
 - **Go to** in a list finds the first name that starts with the letters typed.

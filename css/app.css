@@ -185,6 +185,7 @@ dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 dialog.sheet[open] { position: fixed; left: 0; right: 0; bottom: 0; top: auto; margin: 0 auto; z-index: 45; max-height: 45dvh; }
 dialog.sheet form { max-height: calc(45dvh - 2px); box-sizing: border-box; }
 dialog.sheet .tableWrap { max-height: none; flex: 1 1 auto; min-height: 0; }
+#noteText { margin: 0; font-size: 15px; white-space: pre-line; overflow-wrap: anywhere; }
 #msgDlg { max-width: min(700px, calc(100vw - 16px)); }
 #originDlg { width: min(620px, calc(100vw - 16px)); }
 #originDlg form { max-height: calc(100dvh - 18px); box-sizing: border-box; }

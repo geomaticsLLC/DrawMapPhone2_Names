@@ -9,9 +9,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=25';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=25';
-import { geodeticDistance } from './geo.js?v=25';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=26';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=26';
+import { geodeticDistance } from './geo.js?v=26';
+import { screenCanvas, pagePdf } from './savepdf.js?v=26';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -48,6 +49,7 @@ const HELP_TEXT =
   'Top name by state: each state\'s first name, on the map.  Move the slider to change the year, or choose from the list, which has the top name of each year for a state or All; tap a state for its first five names; zoom in to see more names.\n' +
   'The years are the same everywhere.  A name given to fewer than 5 babies in a state in a year is not in the Social Security file: "fewer than 5" is not 0.\n\n' +
   'Tools ▾:\n' +
+  '  Save screen as PDF: saves the whole screen as it is now, the map with the boxes open on it (such as the trend chart or a list), as a one-page PDF file in your downloads.  Hide the Names list first if you do not want it on the page.\n' +
   '  How to use DrawMap Phone Names: this page.\n\n' +
   'MapTips: with no tool on, tap a state for a small box with its people and people per square mile.  It goes at the next touch.\n' +
   'Rotate (under the north arrow): drag one finger on the map to turn it, or type the degrees.  Tap the north arrow for north up.\n' +
@@ -57,14 +59,14 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261227:22.3';
+const PUBLISHED = '20261228:05';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
   full: $('btnFull'), zoomIn: $('btnZoomIn'), zoomOut: $('btnZoomOut'),
   prev: $('btnPrev'), next: $('btnNext'),
   id: $('btnId'), zoomLabel: $('zoomLabel'),
-  tools: $('btnTools'), toolsMenu: $('toolsMenu'),
+  tools: $('btnTools'), toolsMenu: $('toolsMenu'), savePdf: $('btnSavePdf'),
   prompt: $('prompt'), start: $('startPanel'),
   firstName: $('btnName'), least: $('btnLeast'), most: $('btnMost'), moves: $('btnMoves'), top: $('btnTop'), names: $('btnNames'), namesMenu: $('namesMenu'), compare: $('btnCompare'), birth: $('btnBirth'), part: $('btnPart'), news: $('btnNews'),
   status: $('statusText'), progress: $('progress'), coords: $('coordText'),
@@ -72,7 +74,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=25', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=26', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -393,7 +395,7 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.id]) b.disabled = !loaded;
+  for (const b of [ui.full, ui.id, ui.savePdf]) b.disabled = !loaded;
   for (const b of [ui.firstName, ui.least, ui.most, ui.moves, ui.top, ui.names, ui.compare, ui.birth, ui.part, ui.news]) b.disabled = !loaded || nameLayer < 0;   // They need LAYERn_NAMES_FILE.
   recordView();
   updateHistoryButtons();
@@ -876,6 +878,17 @@ function showMessage(title, text) {
   if (!dlg.open) dlg.showModal();
 }
 
+/** A message that closes by itself after ms milliseconds (or with OK). */
+let noteTimer = 0;
+function showTimedNote(text, ms, title) {
+  const dlg = $('noteDlg');
+  $('noteTitle').textContent = title;
+  $('noteText').textContent = text;
+  clearTimeout(noteTimer);
+  if (!dlg.open) dlg.showModal();
+  noteTimer = setTimeout(() => { if (dlg.open) dlg.close('timeout'); }, ms);
+}
+
 function setStatus(text) {
   ui.status.textContent = text;
   ui.status.title = text;
@@ -1348,7 +1361,7 @@ function drawMapTip() {
   lines.forEach((t, i) => ctx.fillText(t, x + pad, y + padY + textH * (i + 0.5)));
 }
 
-// ---- Tools: the drop-down list with the help ----
+// ---- Tools: the drop-down list with Save screen as PDF and the help ----
 function closeToolsMenu() {
   ui.toolsMenu.hidden = true;
   ui.tools.setAttribute('aria-expanded', 'false');
@@ -1358,6 +1371,39 @@ ui.tools.onclick = () => {
   ui.toolsMenu.hidden = false;
   ui.tools.setAttribute('aria-expanded', 'true');
 };
+
+// ---- Save screen as PDF: the screen as it is, with the boxes open on it, without the Tools list (savepdf.js) ----
+const MAP_WAIT_MS = 20000;            // The map is finished first, at most this long.
+async function saveScreenPdf() {
+  if (!data || ui.savePdf.disabled) return;
+  closeToolsMenu();
+  ui.savePdf.disabled = true;
+  try {
+    const until = performance.now() + MAP_WAIT_MS;
+    for (;;) {
+      paint();                          // Now, not at the browser's next refresh; it starts drawing the map if that is still to be done.
+      if ((!renderBusy && (sameView(mapImageView, targetView()) || sameView(failedView, targetView()))) || performance.now() > until) break;
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    }
+    const page = await screenCanvas();
+    // The paper has the shape and size of the screen (96 CSS pixels to the inch), so the scale in the scale box stays true.
+    const blob = await pagePdf(page, { w: window.innerWidth / 96, h: window.innerHeight / 96 });
+    const d = new Date(), two = (n) => String(n).padStart(2, '0');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `DrawMap_Names_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    showTimedNote(`The screen was saved as a PDF file:\n${a.download}`, 3000, 'Save screen as PDF');
+  } catch (err) {
+    showMessage('Save screen as PDF', 'The screen could not be saved: ' + err.message);
+  } finally {
+    ui.savePdf.disabled = !data;
+  }
+}
+ui.savePdf.onclick = saveScreenPdf;
 
 // ======================================================================================
 // Tools stay on until Esc, their Cancel button, choosing them again, or choosing another tool.
@@ -1479,7 +1525,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=25');
+    const m = await import('./testhooks.js?v=26');
     m.install({ openFolder, request, namesRequest, getState, setView, invalidate });
     return;
   }
@@ -1576,7 +1622,7 @@ const namesPending = new Map();
 let namesNextId = 1;
 function namesRequest(type, payload) {
   if (!namesWorker) {
-    namesWorker = new Worker(new URL('./namesworker.js?v=25', import.meta.url), { type: 'module' });
+    namesWorker = new Worker(new URL('./namesworker.js?v=26', import.meta.url), { type: 'module' });
     namesWorker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { ui.progress.value = m.percent; return; }
