@@ -9,10 +9,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=26';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=26';
-import { geodeticDistance } from './geo.js?v=26';
-import { screenCanvas, pagePdf } from './savepdf.js?v=26';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=27';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=27';
+import { geodeticDistance } from './geo.js?v=27';
+import { screenCanvas, pagePdf } from './savepdf.js?v=27';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -22,13 +22,13 @@ const OVERSCAN = 0.5;
 const SCALEBAR_MAX_MM = 40;
 const NORTH_ARROW_MM = 13;
 const FEET_PER_MILE = 5280;
-const ID_PROMPT = 'Tap near a symbol, or inside a polygon, to see its record (tap ID again to stop)';
+const ID_PROMPT = 'Tap near a symbol, or inside a polygon, to see its record (Tools > ID again to stop)';
 const DOUBLE_TAP_MS = 350;          // Two taps this close in time (and DOUBLE_TAP_MM in place) zoom in.
 const DOUBLE_TAP_MM = 8;
 const HELP_TEXT =
   'Move the map: drag it with one finger.\n' +
   'Zoom: spread two fingers to zoom in, pinch them to zoom out; double-tap to zoom in; or use + and −.\n' +
-  'ID: tap it, then tap a state to see its record.  Close keeps ID on; Cancel, or ID again, stops it.\n' +
+  'Tools > ID: choose it, then tap a state to see its record.  Close keeps ID on; Cancel, or Tools > ID again, stops it.  Tools is blue while ID is on.\n' +
   'Full: shows the whole map again.  ◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   '\n' +
   'Names ▾ shows the list of the first names tools, over the left side of the map; tap Names again to hide it.  Only one tool can be checked: checking another ends the one before.  Tap the checked tool to go back to its window; when its window is on the screen, the tap unchecks it and ends it.\n' +
@@ -59,7 +59,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261228:05';
+const PUBLISHED = '20261228:16';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -74,7 +74,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=26', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=27', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1195,7 +1195,7 @@ ui.zoomOut.onclick = () => setZoom(zoomFactor / 2);
 ui.prev.onclick = () => stepView(-1);
 ui.next.onclick = () => stepView(1);
 $('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone Names', HELP_TEXT + `\n\nVersion ${PUBLISHED}`); };
-ui.id.onclick = () => { if (data && !idBusy) setIdMode(!idMode); };
+ui.id.onclick = () => { closeToolsMenu(); if (data && !idBusy) setIdMode(!idMode); };
 // Choosing a tool (ID, or a tool in the Tools list) ends the other tools; its own click
 // (handled first) turned it on or off.  Zoom, pan and <Prev Next> do not.
 $('toolbar').addEventListener('click', (e) => {
@@ -1361,7 +1361,7 @@ function drawMapTip() {
   lines.forEach((t, i) => ctx.fillText(t, x + pad, y + padY + textH * (i + 0.5)));
 }
 
-// ---- Tools: the drop-down list with Save screen as PDF and the help ----
+// ---- Tools: the drop-down list with ID, Save screen as PDF and the help ----
 function closeToolsMenu() {
   ui.toolsMenu.hidden = true;
   ui.tools.setAttribute('aria-expanded', 'false');
@@ -1525,7 +1525,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=26');
+    const m = await import('./testhooks.js?v=27');
     m.install({ openFolder, request, namesRequest, getState, setView, invalidate });
     return;
   }
@@ -1622,7 +1622,7 @@ const namesPending = new Map();
 let namesNextId = 1;
 function namesRequest(type, payload) {
   if (!namesWorker) {
-    namesWorker = new Worker(new URL('./namesworker.js?v=26', import.meta.url), { type: 'module' });
+    namesWorker = new Worker(new URL('./namesworker.js?v=27', import.meta.url), { type: 'module' });
     namesWorker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { ui.progress.value = m.percent; return; }

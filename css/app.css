@@ -30,7 +30,8 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin
 #toolbar button.toggle[aria-pressed="true"] { background: #cce4f7; }
 #btnNames, #btnTools { font-weight: bold; }
 #btnNames { flex: 0 0 auto !important; }
-/* Blue while one of its tools is on. */
+/* Blue while one of its tools is on (Tools: ID). */
+body:has(#btnId[aria-pressed="true"]) #btnTools { background: #cce4f7; }
 body:has(#namesMenu .menuItem[aria-checked="true"]) #btnNames { background: #cce4f7; }
 
 /* The Names list, one tool to a line: over the map's upper left corner.  A tool's window goes below it (beside it on a
@@ -47,6 +48,7 @@ body:has(#namesMenu .menuItem[aria-checked="true"]) #btnNames { background: #cce
 .dropMenu { position: absolute; top: 100%; right: 0; z-index: 60; min-width: 250px; max-width: calc(100vw - 16px); max-height: 75vh; overflow-y: auto; background: #fff; border: 1px solid #a0a0a0; box-shadow: 2px 3px 8px rgba(0,0,0,0.25); padding: 3px 0; }
 .dropMenu hr { border: 0; border-top: 1px solid #ddd; margin: 3px 0; }
 #toolbar #toolsMenu button.menuItem { display: block; width: 100%; text-align: left; border-radius: 0; min-height: 38px; font-size: 15px; padding: 4px 14px 4px 30px; position: relative; white-space: normal; }
+#toolbar #toolsMenu button.menuItem[aria-pressed="true"]::before { content: "\2713"; position: absolute; left: 11px; }      /* ID: a check mark while it is on. */
 
 /* The map, and what is docked under it */
 #main { flex: 1; min-height: 0; display: flex; flex-direction: column; }

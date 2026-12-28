@@ -3,7 +3,7 @@
 DrawMapWeb_Names for phones and tablets: how popular a first name is, state by state, on a map of the US.
 It has the same tools, laid out for fingers and a small screen.
 
-- One row of buttons: **Names ▾**, **Full**, **+**, **−**, **◀ Prev**, **Next ▶**, **ID** and **Tools ▾** (on narrow phones Prev and Next show only their arrows). **Names** is blue while one of its tools is on.
+- One row of buttons: **Names ▾**, **Full**, **+**, **−**, **◀ Prev**, **Next ▶** and **Tools ▾** (on narrow phones Prev and Next show only their arrows). **Names** is blue while one of its tools is on, and **Tools** while ID is on.
 - **Names ▾** shows a list of check boxes, one tool to a line, over the upper left corner of the map; a tool's window opens below it (beside it when the phone is sideways). It stays until **Names** is tapped again. Only one box can be checked:
   checking another unchecks the one before and ends it. A tap on the checked one goes back to its window, or ends it when that is on the screen. **Name** then clears the name from the map, with its figures and chart, ready for another one.
 - The list has **Name**, **Least popular**, **Most popular** and **Compare names**. After **Show**, or a tap on a
@@ -23,8 +23,8 @@ It has the same tools, laid out for fingers and a small screen.
 - **Origin**, beside the name under the map, tells where the name comes from and its history: the start of Wikipedia's article about the
   name and its sections on origin and use, or the name's entry in Wiktionary. Only the name is sent there, and only when **Origin** is
   tapped. Rare names are often in neither.
-- **ID** shows the record of the state you tap; it stays on until you tap **ID** again.
-- **Tools ▾** has **Save screen as PDF** and the help.
+- **Tools ▾** has **ID**, **Save screen as PDF** and the help.
+- **ID** shows the record of the state you tap; it stays on, with a check mark in the list, until you choose **ID** again.
 - **Save screen as PDF** saves the whole screen as it is, the map with the boxes open on it, as a one-page PDF file
   (`DrawMap_Names_` with the date and time) in the browser's downloads. It is made on the phone; nothing is sent.
 - The map shows only the states: no roads, counties or legend. The key of a name's shades is under the map.
