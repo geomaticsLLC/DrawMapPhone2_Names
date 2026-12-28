@@ -6,30 +6,16 @@
   <meta name="theme-color" content="#f5f5f5">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="published" content="20261227:04">
+  <meta name="published" content="20261227:21">
   <title>DrawMap Phone Names</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffffcc'/%3E%3Cpath d='M1 12 L6 6 L10 9 L15 3' stroke='gray' stroke-width='1.5' fill='none'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='red'/%3E%3Ccircle cx='10' cy='9' r='1.6' fill='red'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/app.css?v=16">
+  <link rel="stylesheet" href="css/app.css?v=17">
 </head>
 <body>
   <div id="toolbar" role="toolbar" aria-label="Map tools">
    <div class="tbrow btnRow">
     <!-- The first names tools (app.js gives them their tooltips). -->
-    <span class="menuWrap" id="namesWrap">
-      <button type="button" id="btnNames" aria-haspopup="menu" aria-expanded="false" title="The first names tools: Name, Least and Most popular, Compare and more" disabled>Names &#9662;</button>
-      <div id="namesMenu" class="dropMenu" role="menu" hidden>
-        <button type="button" id="btnName" class="menuItem" role="menuitemcheckbox" aria-pressed="false" disabled>Name</button>
-        <button type="button" id="btnLeast" class="menuItem" role="menuitemcheckbox" aria-pressed="false" disabled>Least popular</button>
-        <button type="button" id="btnMost" class="menuItem" role="menuitemcheckbox" aria-pressed="false" disabled>Most popular</button>
-        <button type="button" id="btnCompare" class="menuItem" role="menuitemcheckbox" aria-pressed="false" disabled>Compare names</button>
-        <hr>
-        <button type="button" id="btnMoves" class="menuItem" role="menuitemcheckbox" aria-pressed="false" disabled>Rising / Falling</button>
-        <button type="button" id="btnNews" class="menuItem" role="menuitemcheckbox" aria-pressed="false" disabled>New / Vanished</button>
-        <button type="button" id="btnTop" class="menuItem" role="menuitemcheckbox" aria-pressed="false" disabled>Top name by state</button>
-        <button type="button" id="btnBirth" class="menuItem" role="menuitemcheckbox" aria-pressed="false" disabled>Birth year</button>
-        <button type="button" id="btnPart" class="menuItem" role="menuitemcheckbox" aria-pressed="false" disabled>Starts / Ends with</button>
-      </div>
-    </span>
+    <button type="button" id="btnNames" aria-controls="namesMenu" aria-expanded="false" title="Show or hide the first names tools: Name, Least and Most popular, Compare and more" disabled>Names &#9662;</button>
     <button id="btnFull" title="Show the whole map again" disabled>Full</button>
     <button id="btnZoomIn" class="icon" aria-label="Zoom in" title="Zoom in (or pinch, or double-tap the map)" disabled>&#xFF0B;</button>
     <button id="btnZoomOut" class="icon" aria-label="Zoom out" title="Zoom out (or pinch)" disabled>&#xFF0D;</button>
@@ -37,18 +23,23 @@
     <button id="btnNext" aria-label="Next view" title="Go forward again to the view shown before Prev" disabled><span class="wideOnly">Next </span>&#9654;</button>
     <button id="btnId" class="toggle" aria-pressed="false" title="ID: tap a line, or inside a polygon, to see its record" disabled>ID</button>
     <span class="menuWrap" id="toolsWrap">
-      <button id="btnTools" class="id" aria-haspopup="menu" aria-expanded="false" title="MapTips, Bookmarks, the layer order and help">Tools &#9662;</button>
+      <button id="btnTools" class="id" aria-haspopup="menu" aria-expanded="false" title="How to use DrawMap Phone Names">Tools &#9662;</button>
       <div id="toolsMenu" class="dropMenu" role="menu" hidden>
-        <div class="subWrap" id="mapTipWrap" hidden>
-          <button class="menuItem subHead" type="button" aria-expanded="false">MapTips</button>
-          <div class="subMenu" role="menu"><div id="mapTipItems"><!-- One entry per MAPTIP layer, All On, All Off (app.js). --></div></div>
-        </div>
-        <button id="btnBookmarks" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Bookmarks&hellip;</button>
-        <hr>
-        <button id="btnOrder" class="menuItem" role="menuitem" title="After layers were moved in the legend: back to the configuration file's order" disabled>Layers in first order</button>
         <button id="btnHelp" class="menuItem" role="menuitem">How to use DrawMap Phone Names</button>
       </div>
     </span>
+   </div>
+   <!-- Names: one check box each; at most one is checked.  The list stays until Names is tapped again. -->
+   <div id="namesMenu" role="group" aria-label="First names tools" hidden>
+    <button type="button" id="btnName" class="menuItem" role="checkbox" aria-pressed="false" aria-checked="false" disabled>Name</button>
+    <button type="button" id="btnLeast" class="menuItem" role="checkbox" aria-pressed="false" aria-checked="false" disabled>Least popular</button>
+    <button type="button" id="btnMost" class="menuItem" role="checkbox" aria-pressed="false" aria-checked="false" disabled>Most popular</button>
+    <button type="button" id="btnCompare" class="menuItem" role="checkbox" aria-pressed="false" aria-checked="false" disabled>Compare names</button>
+    <button type="button" id="btnMoves" class="menuItem" role="checkbox" aria-pressed="false" aria-checked="false" disabled>Rising / Falling</button>
+    <button type="button" id="btnNews" class="menuItem" role="checkbox" aria-pressed="false" aria-checked="false" disabled>New / Vanished</button>
+    <button type="button" id="btnTop" class="menuItem" role="checkbox" aria-pressed="false" aria-checked="false" disabled>Top name by state</button>
+    <button type="button" id="btnBirth" class="menuItem" role="checkbox" aria-pressed="false" aria-checked="false" disabled>Birth year</button>
+    <button type="button" id="btnPart" class="menuItem" role="checkbox" aria-pressed="false" aria-checked="false" disabled>Starts / Ends with</button>
    </div>
   </div>
 
@@ -124,7 +115,7 @@
     </div>
   </div>
 
-  <!-- Under the map (beside it when the phone is turned sideways): the name shown, its trend chart, and the bookmarks. -->
+  <!-- Under the map (beside it when the phone is turned sideways): the name shown, and its trend chart. -->
   <div id="dock">
     <div id="nameBar" hidden>
       <div id="nbText"></div>
@@ -144,11 +135,6 @@
       <div id="fnChartInfo"></div>
       <canvas id="fnChartCanvas"></canvas>
       <div class="mkButtons"><button type="button" id="fnChartClear">Clear</button><button type="button" id="fnChartSave">Save CSV&hellip;</button><button type="button" id="fnChartCancel">Cancel</button></div>
-    </div>
-    <div id="bmPanel" hidden>
-      <div class="mkHead"><span>Bookmarks</span><button type="button" id="bmPanelClose" aria-label="Cancel: close Bookmarks">&#10005;</button></div>
-      <div id="bmList" class="panelList"></div>
-      <div class="mkButtons"><button type="button" id="bmPanelNew">New&hellip;</button><button type="button" id="bmPanelMark">Mark Here</button><button type="button" id="bmPanelDelete" disabled>Delete</button><button type="button" id="bmPanelCancel">Cancel</button></div>
     </div>
   </div>
   </div>
@@ -175,16 +161,6 @@
       <div class="buttons"><button value="ok" autofocus>OK</button></div>
     </form>
   </dialog>
-  <dialog id="bmDlg">
-    <form method="dialog">
-      <h2>New Bookmark</h2>
-      <p><label for="bmName">Name for the map view now on the screen:</label><br>
-         <input id="bmName" maxlength="80" autocomplete="off"></p>
-      <p id="bmNote" class="note"></p>
-      <div class="buttons"><button value="ok" id="bmSave">Save</button><button type="button" id="bmCancel">Cancel</button></div>
-    </form>
-  </dialog>
-
   <dialog id="cfgDlg">
     <form method="dialog">
       <h2>Choose the configuration file</h2>
@@ -194,6 +170,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=16"></script>
+  <script type="module" src="js/app.js?v=17"></script>
 </body>
 </html>

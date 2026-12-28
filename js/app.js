@@ -9,9 +9,9 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=16';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=16';
-import { geodeticDistance } from './geo.js?v=16';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=17';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=17';
+import { geodeticDistance } from './geo.js?v=17';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -30,7 +30,7 @@ const HELP_TEXT =
   'ID: tap it, then tap a line, or inside a polygon, to see its record.  Close keeps ID on; Cancel, or ID again, stops it.\n' +
   'Full: shows the whole map again.  ◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   '\n' +
-  'Names ▾ has the first names tools:\n' +
+  'Names ▾ shows the list of the first names tools under the buttons; tap Names again to hide it.  Check a tool to use it: this unchecks the one before and ends it.  Tap the checked one to go back to its window, or, when that is on the screen, to end it.\n' +
   'Name: type a first name (spellings joined with + are added together), choose Girls or Boys, the years and what to shade by, and tap Show.  ' +
   'The states are shaded light to dark, with the key and the trend chart under the map.  The chart follows the state at the middle of the map until you tap a state: ' +
   'then it holds the states you tap, up to six, and a tap on one of them takes it off.  A tap also shows the state\'s figures.  ' +
@@ -47,26 +47,23 @@ const HELP_TEXT =
   'Top name by state: each state\'s first name, on the map.  Move the slider to change the year, or choose from the list, which has the top name of each year for a state or All; tap a state for its first five names; zoom in to see more names.\n' +
   'The years are the same everywhere.  A name given to fewer than 5 babies in a state in a year is not in the Social Security file: "fewer than 5" is not 0.\n\n' +
   'Tools ▾:\n' +
-  '  MapTips: with no tool on, tap a road or a county for a small box with its name or figures.  MapTips lists the layers that have them: tap one to turn it off or on.  ' +
-  'The speech bubble in the legend does the same.\n' +
-  '  Bookmarks: New… saves this map view under a name; Mark Here saves it under the next number, marked on the map; tap a name to go back to it.\n' +
-  '  Layers in first order: after layers were moved in the legend.\n\n' +
-  'Legend: tap LEGEND to open it or fold it away.  Tap a layer to turn it off or on, or its arrow to fold its list.  Hold a layer and drag it up or down to change which is drawn on top.\n' +
+  '  How to use DrawMap Phone Names: this page.\n\n' +
+  'MapTips: with no tool on, tap a road or a county for a small box with its name or figures.  The speech bubble in a legend row turns the boxes of that layer off or on.\n' +
+  'Legend: tap LEGEND to open it or fold it away.  Tap a layer to turn it off or on, or its arrow to fold its list.  Hold a layer and drag it up or down to change which is drawn on top; drag it back to undo.\n' +
   'Rotate (under the north arrow): drag one finger on the map to turn it, or type the degrees.  Tap the north arrow for north up.\n' +
-  'The view, bookmarks and layer choices are kept in this browser on this phone.';
+  'The view and layer choices are kept in this browser on this phone.';
 
 const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261227:04';
+const PUBLISHED = '20261227:21';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
   full: $('btnFull'), zoomIn: $('btnZoomIn'), zoomOut: $('btnZoomOut'),
   prev: $('btnPrev'), next: $('btnNext'),
   id: $('btnId'), zoomLabel: $('zoomLabel'),
-  bookmarks: $('btnBookmarks'),
   tools: $('btnTools'), toolsMenu: $('toolsMenu'),
   prompt: $('prompt'), start: $('startPanel'),
   firstName: $('btnName'), least: $('btnLeast'), most: $('btnMost'), moves: $('btnMoves'), top: $('btnTop'), names: $('btnNames'), namesMenu: $('namesMenu'), compare: $('btnCompare'), birth: $('btnBirth'), part: $('btnPart'), news: $('btnNews'),
@@ -75,7 +72,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=16', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=17', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -133,10 +130,9 @@ let shapesVersion = 0;                                    // Raised when a layer
 let labelsVersion = 0;                                    // Raised when a layer's label texts arrive.
 let nameVersion = 0;                                      // Raised when First Name shades the states again (or stops).
 let loadStatus = '';                                      // Status bar text after loading.
-let bookmarkKey = '';                 // localStorage key of the open data folder's bookmarks (see Bookmarks).
 // Layers on and off: a check box in front of each legend row.  A click on the row turns its layer
-// off (not drawn, not found by ID) or on again.  The choice is kept in this browser, like the
-// bookmarks, for each data folder (by Shape file name), so it lasts from one visit to the next.
+// off (not drawn, not found by ID) or on again.  The choice is kept in this browser
+// for each data folder (by Shape file name), so it lasts from one visit to the next.
 let layersKey = '';                   // localStorage key of the open data folder's layer settings.
 // Last view: the map area on the screen is kept in this browser for each data folder (saved a
 // moment after each change, and when the page is closed or hidden) and shown again at the next
@@ -238,8 +234,6 @@ async function openFolder(folder) {
     return;
   }
   document.title = 'DrawMap Phone Names';
-  bookmarkKey = 'drawmap.bookmarks:' + folder.name;   // Each data folder keeps its own bookmarks.
-  loadMarks();
   layersKey = 'drawmap.layers:' + folder.name;
   foldedKey = 'drawmap.legendLayers:' + folder.name;
   foldedLayers = readFoldedLayers();
@@ -282,7 +276,7 @@ async function loadLayers(c) {
   data.layers.forEach((l, k) => { l.pending = isLaterLayer(c, k); });
   showLoadStatus();
   loadLayerVisibility();
-  setupMapTips();                   // MapTips: the switches and Tools > MapTips.
+  setupMapTips();                   // MapTips: the switches.
   setupNames();                     // First Name (LAYERn_NAMES_FILE).
   showFullExtent();
   restoreLastView();
@@ -422,7 +416,7 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.id, ui.bookmarks, $('btnOrder')]) b.disabled = !loaded;
+  for (const b of [ui.full, ui.id]) b.disabled = !loaded;
   for (const b of [ui.firstName, ui.least, ui.most, ui.moves, ui.top, ui.names, ui.compare, ui.birth, ui.part, ui.news]) b.disabled = !loaded || nameLayer < 0;   // They need LAYERn_NAMES_FILE.
   recordView();
   updateHistoryButtons();
@@ -580,7 +574,6 @@ function paint() {
   turnContext();              // The map and everything on it turn with Rotate; the legend, scale bar and north arrow do not.
   if (mapImage) drawMapImage();
   if (highlight) drawHighlight();
-  drawMarks();                // Bookmarks > Mark Here.
   drawNameStates();           // First Name: the states in the trend chart.
   ctx.restore();
   drawTopLabels();            // Top name by state: each state's name, upright.
@@ -1146,17 +1139,6 @@ function turnContext() {
   ctx.translate(-W / 2, -H / 2);
 }
 
-/** Draw a text (draw()) turned back about (x, y), so it reads upright on the turned map. */
-function uprightAt(x, y, draw) {
-  if (!rotation) { draw(); return; }
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(-rotation * Math.PI / 180);
-  ctx.translate(-x, -y);
-  draw();
-  ctx.restore();
-}
-
 function pointerAngle(p) { return Math.atan2(p.y - H / 2, p.x - W / 2); }
 
 function onNorthArrow(p) {
@@ -1453,9 +1435,8 @@ canvas.addEventListener('wheel', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]:modal') || e.target.matches?.('option')) return;   // A modal box, or an open state or year list, handles its own Esc.
   if (!ui.toolsMenu.hidden) closeToolsMenu();
-  else if (!ui.namesMenu.hidden) closeNamesMenu();
   else if (rotateMode) setRotateMode(false);
-  else if (toolWin || nameListOpen() || compareOpen() || birthOpen()) { closeToolWin(); closeNameList(); closeCompare(); closeBirth(); }   // First Name, Bookmarks; Least or Most popular; Compare names.
+  else if (toolWin || nameListOpen() || compareOpen() || birthOpen()) { closeToolWin(); closeNameList(); closeCompare(); closeBirth(); }   // First Name; Least or Most popular; Compare names.
   else if (idMode) setIdMode(false);
   else return;
   e.preventDefault();
@@ -1467,7 +1448,6 @@ ui.zoomIn.onclick = () => setZoom(zoomFactor * 2);
 ui.zoomOut.onclick = () => setZoom(zoomFactor / 2);
 ui.prev.onclick = () => stepView(-1);
 ui.next.onclick = () => stepView(1);
-$('btnOrder').onclick = () => { closeToolsMenu(); if (data) resetLayerOrder(); };
 $('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone Names', HELP_TEXT + `\n\nVersion ${PUBLISHED}`); };
 ui.id.onclick = () => { if (data && !idBusy) setIdMode(!idMode); };
 // Choosing a tool (ID, or a tool in the Tools list) ends the other tools; its own click
@@ -1475,8 +1455,7 @@ ui.id.onclick = () => { if (data && !idBusy) setIdMode(!idMode); };
 $('toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || b === ui.tools) return;
-  const isTool = b === ui.id || b === ui.bookmarks;
-  if (isTool) {
+  if (b === ui.id) {
     endOtherTools(b);
     if (smallScreen()) { closeCompare(); closeBirth(); closeNameList(); }   // They cover the map.
   }
@@ -1512,7 +1491,7 @@ function scheduleSaveLastView() {
 addEventListener('pagehide', saveLastView);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveLastView(); });
 
-/** Show the area saved at the last visit, as large as it fits (like a bookmark), if it overlaps the frame. */
+/** Show the area saved at the last visit, as large as it fits, if it overlaps the frame. */
 function restoreLastView() {
   let v;
   try {
@@ -1606,14 +1585,14 @@ function toggleLayer(k) {
   invalidate();
 }
 
-const LAYER_ORDER_UNDO = "Tools > Layers in first order undoes it.";
+const LAYER_ORDER_UNDO = "Drag it back to undo.";
 
 // ---- Reorder the layers by dragging in the legend ----
 // Hold a layer's legend row and move it up or down: a black line shows where it will go, and on
 // release the layer moves there (the top row is drawn on top).  A click or tap without moving still
 // turns the layer off or on.  The order is kept in this browser for this data folder, with the
 // configuration file's order of that time: when the file's LAYER_ORDER_BOTTOM_TO_TOP (or its layers)
-// change, the file's order is used again.  Tools > Layers in first order puts the layers back in the file's order.
+// change, the file's order is used again.
 
 /** The drawing order in use, bottom first. */
 function currentDrawOrder() {
@@ -1692,15 +1671,6 @@ function moveLayer(k, slot) {
   invalidate();
 }
 
-/** The layers back in the configuration file's order. */
-function resetLayerOrder() {
-  if (currentDrawOrder().join(',') === cfg.drawOrder.join(',')) { setStatus("The layers are already in the configuration file's order."); return; }
-  layerOrder = [...cfg.drawOrder];
-  saveLayerOrder();
-  setStatus("The layers are back in the configuration file's order.");
-  invalidate();
-}
-
 /** While a legend row is dragged: the row shaded and a black line where it will go. */
 function drawLegendDropLine(x0, boxW) {
   if (!legendDrag || !legendDrag.active || !legendRows[legendDrag.k]) return;
@@ -1744,8 +1714,8 @@ function drawCheckBox(x, y, size, checked) {
 // the LEGEND box's thin border.  It goes when the mouse moves away, the map moves or the mouse
 // leaves the map; near another feature it shows that one.  Only the record under the mouse is read
 // from the .DBF (see mapTip in worker.js).  As MainForm.MapTips.vb in DrawMapPC.
-// Each MAPTIP layer's MapTips are switched on or off with the speech bubble in its legend row or
-// with Tools > MapTips (one entry per layer, All On, All Off); the switches are kept in this
+// Each MAPTIP layer's MapTips are switched on or off with the speech bubble in its legend
+// row; the switches are kept in this
 // browser for each data folder, like the layers' own on/off.  Every MAPTIP layer starts on.
 const MAPTIP_FONT_SCALE = 0.72;   // The MapTip text is smaller than the rest, with little room above and below: a box about 2/3 as high (as in Windows).
 const MAPTIP_FEET = 10;
@@ -1785,36 +1755,12 @@ function saveMapTipSwitches() {
   }
 }
 
-/** After loading: the switches, and Tools > MapTips (left out when no layer has MAPTIP). */
+/** After loading: the switches. */
 function setupMapTips() {
   hideMapTip();
   mapTipError = false;
   const saved = readMapTipSettings();
   mapTipOn = cfg.layers.map((lc) => saved[layerKey(lc)] !== false);
-  const items = $('mapTipItems');
-  items.replaceChildren();
-  const tipLayers = cfg.layers.map((_, k) => k).filter(hasMapTip);
-  $('mapTipWrap').hidden = tipLayers.length === 0;
-  const item = (text, title, onclick) => {
-    const b = Object.assign(document.createElement('button'), { className: 'menuItem', type: 'button', textContent: text, title });
-    b.onclick = () => { closeToolsMenu(); onclick(); };
-    items.append(b);
-    return b;
-  };
-  for (const k of tipLayers) {
-    const b = item(layerTitle(k), `MapTips of ${layerTitle(k)} on or off`, () => setMapTip(k, !isMapTipOn(k)));
-    b.classList.add('toggle');
-    b.setAttribute('role', 'menuitemcheckbox');
-    b.dataset.layer = String(k);
-  }
-  items.append(Object.assign(document.createElement('hr'), { className: 'menuSep' }));
-  item('All On', 'MapTips on for every layer that has them', () => setAllMapTips(true));
-  item('All Off', 'MapTips off for every layer that has them', () => setAllMapTips(false));
-  updateMapTipItems();
-}
-
-function updateMapTipItems() {
-  for (const b of $('mapTipItems').querySelectorAll('button[data-layer]')) b.setAttribute('aria-pressed', String(isMapTipOn(+b.dataset.layer)));
 }
 
 /** Switch the MapTips of layer k (a MAPTIP layer) on or off, save it, and redraw the legend. */
@@ -1823,18 +1769,7 @@ function setMapTip(k, on) {
   mapTipOn[k] = on;
   saveMapTipSwitches();
   hideMapTip();
-  updateMapTipItems();
   setStatus(`MapTips ${on ? 'on' : 'off'} for ${layerTitle(k)}.`);
-  invalidate();
-}
-
-function setAllMapTips(on) {
-  if (!data) return;
-  cfg.layers.forEach((_, k) => { if (hasMapTip(k)) mapTipOn[k] = on; });
-  saveMapTipSwitches();
-  hideMapTip();
-  updateMapTipItems();
-  setStatus(`MapTips ${on ? 'on' : 'off'} for every layer that has them.`);
   invalidate();
 }
 
@@ -1957,197 +1892,9 @@ function drawMapTipToggle(x, y, size, on, shown) {
   ctx.restore();
 }
 
-// ---- Bookmarks ----
-// Map views the user chose to save under a name.  Each is the visible map area in Lat/Lon, kept in
-// this browser's local storage (one list per data folder) so they last from one visit to the next.
-
-function loadBookmarks() {
-  try {
-    const list = JSON.parse(localStorage.getItem(bookmarkKey) || '[]');
-    return Array.isArray(list) ? list.filter((b) => b && typeof b.name === 'string' &&
-      [b.minLon, b.minLat, b.maxLon, b.maxLat].every(Number.isFinite) && b.maxLon > b.minLon && b.maxLat > b.minLat) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveBookmarks(list) {
-  try {
-    localStorage.setItem(bookmarkKey, JSON.stringify(list));
-    return true;
-  } catch (err) {
-    showMessage('Bookmarks', 'The bookmarks could not be saved in this browser: ' + err.message);
-    return false;
-  }
-}
-
-/**
- * Manage Bookmarks: a panel under the map with the saved views A-Z (tap one to zoom to it),
- * New..., Delete and Cancel.  It stays open until Cancel, Esc, choosing it again, or another tool.
- */
-let bookmarkSelected = null;            // The name of the bookmark last clicked.
-function openBookmarksPanel() {
-  closeToolsMenu();
-  if (!data) return;
-  if (toolWin && toolWin.button === ui.bookmarks) { closeToolWin(); return; }   // Choosing it again ends it.
-  const panel = $('bmPanel');
-  panel.hidden = false;
-  fillBookmarksPanel();
-  openToolWin(panel, ui.bookmarks, () => { panel.hidden = true; });
-}
-
-function fillBookmarksPanel() {
-  const box = $('bmList');
-  box.textContent = '';
-  // Named bookmarks A-Z, then the numbered marks in number order.
-  const list = loadBookmarks().sort((a, b) => (markNumber(a.name) - markNumber(b.name)) ||
-    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-  if (list.length === 0) box.appendChild(Object.assign(document.createElement('div'), { className: 'mkEmpty', textContent: '(no bookmarks yet: New… saves this view)' }));
-  if (!list.some((b) => b.name === bookmarkSelected)) bookmarkSelected = null;
-  for (const bm of list) {
-    box.appendChild(Object.assign(document.createElement('button'), {
-      type: 'button', className: 'mkRow' + (bm.name === bookmarkSelected ? ' selected' : ''), textContent: bm.name,
-      title: 'Zoom to this view', onclick: () => { bookmarkSelected = bm.name; fillBookmarksPanel(); zoomToBookmark(bm); } }));
-  }
-  $('bmPanelDelete').disabled = !bookmarkSelected;
-}
-
-function deleteBookmark() {
-  const name = bookmarkSelected;
-  if (!name || !confirm(`Delete the bookmark "${name}"?`)) return;
-  if (saveBookmarks(loadBookmarks().filter((b) => b.name !== name))) setStatus(`Bookmark "${name}" deleted.`);
-  removeMark(name);
-  bookmarkSelected = null;
-  fillBookmarksPanel();
-}
-
-function newBookmark() {
-  if (!data || mapScale <= 0) return;
-  const dlg = $('bmDlg'), input = $('bmName'), note = $('bmNote'), save = $('bmSave');
-  input.value = '';
-  note.textContent = '';
-  save.textContent = 'Save';
-  let replaceName = null;               // Set once the user has been told the name is taken.
-  input.oninput = () => { replaceName = null; note.textContent = ''; save.textContent = 'Save'; };
-  save.onclick = (e) => {
-    const name = input.value.trim();
-    if (!name) { e.preventDefault(); note.textContent = 'Type a name.'; return; }
-    const taken = loadBookmarks().find((b) => b.name.toUpperCase() === name.toUpperCase());
-    if (taken && replaceName !== taken.name) {
-      e.preventDefault();
-      replaceName = taken.name;
-      note.textContent = `There is already a bookmark "${taken.name}". Tap Replace to save this view in its place.`;
-      save.textContent = 'Replace';
-    }
-  };
-  dlg.onclose = () => {
-    if (dlg.returnValue !== 'ok') return;
-    const name = input.value.trim();
-    if (!name) return;
-    computeTransform(W, H);
-    const a = screenToLatLon({ x: 0, y: 0 }), c = screenToLatLon({ x: W, y: H });
-    const list = loadBookmarks().filter((b) => b.name.toUpperCase() !== name.toUpperCase());
-    removeMark(name);
-    list.push({ name, minLon: Math.min(a.lon, c.lon), minLat: Math.min(a.lat, c.lat), maxLon: Math.max(a.lon, c.lon), maxLat: Math.max(a.lat, c.lat) });
-    if (saveBookmarks(list)) setStatus(`Bookmark "${name}" saved.`);
-    bookmarkSelected = name;
-    if (!$('bmPanel').hidden) fillBookmarksPanel();
-  };
-  $('bmCancel').onclick = () => dlg.close('cancel');   // Not a submit button, so Enter saves.
-  dlg.returnValue = '';
-  dlg.showModal();
-  input.focus();
-}
-
-
-// ---- Mark Here (as DrawMapPC): the Bookmarks panel's Mark Here saves the view under the next
-// number and marks the center of the map with that number in a red circle.  The numbers go up
-// from one visit to the next: the next number is kept with the marks in this browser.
-let marks = { next: 1, points: {} };    // points: {name: [lon, lat]}.
-function marksKey() { return bookmarkKey.replace(/^drawmap\.bookmarks:/, 'drawmap.marks:'); }
-function markNumber(name) { return /^\d+$/.test(name) ? Number(name) : 0; }
-function loadMarks() {
-  let m = {};
-  try { m = JSON.parse(localStorage.getItem(marksKey()) || '{}') || {}; } catch { m = {}; }
-  const points = {};
-  if (m.points && typeof m.points === 'object') {
-    for (const [name, p] of Object.entries(m.points)) if (Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) points[name] = p;
-  }
-  let next = Number.isInteger(m.next) && m.next > 0 ? m.next : 1;
-  for (const name of Object.keys(points)) next = Math.max(next, markNumber(name) + 1);   // Never below a number used.
-  marks = { next, points };
-}
-function saveMarks() {
-  try { localStorage.setItem(marksKey(), JSON.stringify(marks)); } catch { /* The bookmark is saved; only its dot is lost. */ }
-}
-/** A bookmark deleted or replaced: its mark goes too. */
-function removeMark(name) {
-  const key = Object.keys(marks.points).find((k) => k.toUpperCase() === name.toUpperCase());
-  if (key === undefined) return;
-  delete marks.points[key];
-  saveMarks();
-  invalidate();
-}
-function markHere() {
-  if (!data || mapScale <= 0) return;
-  const list = loadBookmarks();
-  let n = marks.next;
-  while (list.some((b) => b.name === String(n))) n++;
-  const name = String(n);
-  computeTransform(W, H);
-  const a = screenToLatLon({ x: 0, y: 0 }), c = screenToLatLon({ x: W, y: H }), mid = screenToLatLon({ x: W / 2, y: H / 2 });
-  list.push({ name, minLon: Math.min(a.lon, c.lon), minLat: Math.min(a.lat, c.lat), maxLon: Math.max(a.lon, c.lon), maxLat: Math.max(a.lat, c.lat) });
-  if (!saveBookmarks(list)) return;
-  marks.points[name] = [mid.lon, mid.lat];
-  marks.next = n + 1;
-  saveMarks();
-  bookmarkSelected = name;
-  if (!$('bmPanel').hidden) fillBookmarksPanel();
-  setStatus(`Mark ${name} saved at the center of the map.`);
-  invalidate();
-}
-/** Each mark: its number in white on a red circle with a white edge. */
-function drawMarks() {
-  const names = Object.keys(marks.points);
-  if (names.length === 0 || mapScale <= 0) return;
-  ctx.save();
-  ctx.font = uiFont(1.1, true);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const textH = 16 * dpr;
-  for (const name of names) {
-    const [lon, lat] = marks.points[name];
-    const s = toScreen(lon, lat), x = s.x + dragOffset.x, y = s.y + dragOffset.y;
-    const r = Math.max(ctx.measureText(name).width, textH) / 2 + 3 * dpr;
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, r, 0, 0, 2 * Math.PI);
-    ctx.fillStyle = '#ff0000';
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2 * dpr;
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    uprightAt(x, y, () => ctx.fillText(name, x, y + dpr));
-  }
-  ctx.restore();
-}
-
-/** Show the bookmark's area, as large as it fits in the map. */
-function zoomToBookmark(bm) {
-  if (!data) return;
-  computeTransform(W, H);
-  const w = (bm.maxLon - bm.minLon) * cosLat * mapScale, h = (bm.maxLat - bm.minLat) * mapScale;   // Its size now, in pixels.
-  if (!(w > 0 && h > 0)) return;
-  centerLon = (bm.minLon + bm.maxLon) / 2;
-  centerLat = (bm.minLat + bm.maxLat) / 2;
-  setZoom(zoomFactor * Math.min(W / w, H / h));
-  setStatus(`Bookmark "${bm.name}"`);
-}
-
-// ---- Tools: the drop-down list of MapTips, Bookmarks, the layer order and the help ----
+// ---- Tools: the drop-down list with the help ----
 function closeToolsMenu() {
   ui.toolsMenu.hidden = true;
-  for (const w of ui.toolsMenu.querySelectorAll('.subWrap.open')) w.classList.remove('open');
   ui.tools.setAttribute('aria-expanded', 'false');
 }
 ui.tools.onclick = () => {
@@ -2155,20 +1902,10 @@ ui.tools.onclick = () => {
   ui.toolsMenu.hidden = false;
   ui.tools.setAttribute('aria-expanded', 'true');
 };
-// MapTips: a tap opens (or closes) its entries below it.
-for (const w of ui.toolsMenu.querySelectorAll('.subWrap')) {
-  w.querySelector('.subHead').onclick = (e) => e.currentTarget.setAttribute('aria-expanded', String(w.classList.toggle('open')));
-}
-ui.bookmarks.onclick = openBookmarksPanel;
-$('bmPanelNew').onclick = newBookmark;
-$('bmPanelMark').onclick = markHere;
-$('bmPanelDelete').onclick = deleteBookmark;
-$('bmPanelCancel').onclick = closeToolWin;
-$('bmPanelClose').onclick = closeToolWin;
 
 // ======================================================================================
 // Tools stay on until Esc, their Cancel button, choosing them again, or choosing another tool.
-// The map tool (ID) stays on after each use.  Window tools (Name, Bookmarks) stay open
+// The map tool (ID) stays on after each use.  Window tools (Name) stay open
 // beside the map after each pick, ready for the next one.  Only one tool is on at a time.  Zoom, pan,
 // <Prev and Next> leave the tool on, and so do the Least and Most popular lists.
 let toolWin = null;                     // The open window tool: {el, button, close}, or null.
@@ -2180,7 +1917,7 @@ function openToolWin(el, button, close) {
   button.setAttribute('aria-pressed', 'true');
 }
 
-/** Close the open window tool (First Name, Bookmarks); true if one was open. */
+/** Close the open window tool (First Name); true if one was open. */
 function closeToolWin() {
   if (!toolWin) return false;
   const w = toolWin;
@@ -2205,21 +1942,40 @@ function niceStep(range, count) {
   return 10 * p;
 }
 
-// ---- Names: the drop-down list of the first names tools ----
-function closeNamesMenu() {
-  ui.namesMenu.hidden = true;
-  ui.names.setAttribute('aria-expanded', 'false');
-}
+// ---- Names: the list of the first names tools, one check box each ----
+// Names shows the list under the buttons, and hides it again; nothing else hides it.  At most one box is
+// checked: checking another ends the tool before it.  A tap on the checked box brings its window back when
+// that was put away to show the map; otherwise it unchecks the box and ends the tool.
 ui.names.onclick = () => {
-  if (!ui.namesMenu.hidden) { closeNamesMenu(); return; }
-  ui.namesMenu.hidden = false;
-  ui.names.setAttribute('aria-expanded', 'true');
+  ui.namesMenu.hidden = !ui.namesMenu.hidden;
+  ui.names.setAttribute('aria-expanded', String(!ui.namesMenu.hidden));
 };
-ui.namesMenu.addEventListener('click', (e) => { if (e.target.closest('.menuItem')) closeNamesMenu(); }, true);   // Before the tool opens.
+const namesTools = [...ui.namesMenu.querySelectorAll('.menuItem')];
+let namesChosen = null;                 // The box last checked.  A name tapped in its list turns Name on too, but the list's box stays the checked one.
+
+/** The tool whose box is checked, or null: of the tools that are on (aria-pressed), the one chosen in the list. */
+function checkedNamesTool() {
+  const on = namesTools.filter((b) => b.getAttribute('aria-pressed') === 'true');
+  return on.includes(namesChosen) ? namesChosen : on[0] || null;
+}
+new MutationObserver(() => {
+  const checked = checkedNamesTool();
+  for (const b of namesTools) b.setAttribute('aria-checked', String(b === checked));
+}).observe(ui.namesMenu, { subtree: true, attributeFilter: ['aria-pressed'] });
+
+function endNamesTools() { closeNameList(); closeToolWin(); closeCompare(); closeBirth(); }
+ui.namesMenu.addEventListener('click', (e) => {   // Before the tool's own onclick, which opens it.
+  const b = e.target.closest('.menuItem');
+  if (!b || b.disabled) return;
+  const again = b === checkedNamesTool();
+  if (again && (b === ui.firstName ? namesOn && $('fnPanel').hidden : nameListParked())) return;
+  endNamesTools();
+  namesChosen = again ? null : b;
+  if (again) e.stopPropagation();
+}, true);
 
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('#toolsWrap') && !ui.toolsMenu.hidden) closeToolsMenu();
-  if (!e.target.closest('#namesWrap') && !ui.namesMenu.hidden) closeNamesMenu();
 });
 
 async function chooseFolder() {
@@ -2267,7 +2023,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=16');
+    const m = await import('./testhooks.js?v=17');
     m.install({ openFolder, request, namesRequest, getState, setView, invalidate });
     return;
   }
@@ -2364,7 +2120,7 @@ const namesPending = new Map();
 let namesNextId = 1;
 function namesRequest(type, payload) {
   if (!namesWorker) {
-    namesWorker = new Worker(new URL('./namesworker.js?v=16', import.meta.url), { type: 'module' });
+    namesWorker = new Worker(new URL('./namesworker.js?v=17', import.meta.url), { type: 'module' });
     namesWorker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { ui.progress.value = m.percent; return; }
