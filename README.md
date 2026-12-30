@@ -1,5 +1,18 @@
 # DrawMapPhone_Names
 
+## Web addresses
+
+| App | Address | Code |
+|---|---|---|
+| **DrawMapWeb**: Maine map, for a computer | https://geomaticsllc.github.io/DrawMapWeb/?data=maine | https://github.com/geomaticsLLC/DrawMapWeb |
+| **DrawMapPhone**: Maine map, for a phone or tablet | https://geomaticsllc.github.io/DrawMapPhone/?data=maine | https://github.com/geomaticsLLC/DrawMapPhone |
+| **DrawMapWeb_Names**: US first names, for a computer | https://geomaticsllc.github.io/DrawMapWeb_Names/?data=us | https://github.com/geomaticsLLC/DrawMapWeb_Names |
+| **DrawMapPhone_Names** (this one): US first names, for a phone or tablet | https://geomaticsllc.github.io/DrawMapPhone_Names/?data=us | https://github.com/geomaticsLLC/DrawMapPhone_Names |
+
+Keep the `?data=` part: it chooses the map. DrawMapPC and DrawMapPC_Names are Windows programs and have no web address.
+
+## About DrawMapPhone_Names
+
 DrawMapWeb_Names for phones and tablets: how popular a first name is, state by state, on a map of the US.
 It has the same tools, laid out for fingers and a small screen.
 
