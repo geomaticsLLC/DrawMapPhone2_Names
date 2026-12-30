@@ -15,6 +15,10 @@ It has the same tools, laid out for fingers and a small screen.
   were born and about how old they are, and **Starts / Ends with**, the names that start or end with the letters you type.
   Its **Show** puts all of them on the map, added together; `Mar*` or `*lyn` can be typed in Name, Compare names and Birth year too.
   **New / Vanished** lists the names that are in the file for the first, or the last, time in the years chosen.
+- **Boys & Girls** is for a name given to both, such as Riley. Each state is colored by the girls' part of the babies with
+  the name in the years chosen, in five steps from *90% or more girls* (orange) to *90% or more boys* (blue). Under the map are the
+  figures for all the states, the key, and a chart of the girls and the boys of each year; tap a state for its own figures and chart, and
+  tap it again for all the states. Fewer than 5 girls, or boys, in a state and year are not in the names file and count as none.
 - The trend chart is kept low so the map stays large: its hint and **Clear**, **Save CSV…** and **Cancel** are on one
   line under it. The hint **Gap: under 5** means a year with fewer than 5 babies, which is not in the names file.
 - The buttons are 32 pixels high, the rows of the Names list 24, and those of the Tools menu 38; the rows of the name lists are higher (40), for a finger.
@@ -23,8 +27,12 @@ It has the same tools, laid out for fingers and a small screen.
 - **Origin**, beside the name under the map, tells where the name comes from and its history: the start of Wikipedia's article about the
   name and its sections on origin and use, or the name's entry in Wiktionary. Only the name is sent there, and only when **Origin** is
   tapped. Rare names are often in neither.
-- **Tools ▾** has **ID**, **Save screen as PDF** and the help.
+- **Tools ▾** has **ID**, **Favorites**, **Save screen as PDF** and the help.
 - **ID** shows the record of the state you tap; it stays on, with a check mark in the list, until you choose **ID** again.
+- **Favorites** keeps the names you like, for girls and for boys. Tap the star ☆ beside a name in a list, or beside the name under the
+  map, or type a name in the Favorites window and tap **Add**. There, a tap on a name shows it on the map, **✕** takes it out, and two
+  checked names of the same sex go to **Compare**. They are kept in this browser (`localStorage`) and sent nowhere; clearing the
+  browser's data for the site removes them.
 - **Save screen as PDF** saves the whole screen as it is, the map with the boxes open on it, as a one-page PDF file
   (`DrawMap_Names_` with the date and time) in the browser's downloads. It is made on the phone; nothing is sent.
 - The map shows only the states: no roads, counties or legend. The key of a name's shades is under the map.
@@ -35,9 +43,10 @@ The settings and how the names are counted are described in the README of DrawMa
 
 ## What differs from the web version
 
+- **Boys & Girls** and **Favorites** are only in this app so far.
 - No mouse: figures show after a tap, not when resting on a state. A MapTip and the chart use the same tap.
 - No keyboard shortcuts and no pan buttons; the windows cannot be moved or resized.
-- On a phone the lists, Compare and Birth year cover the map. On a tablet the list is beside the map.
+- On a phone the lists, Compare, Birth year and Favorites cover the map. On a tablet the list is beside the map.
 - **Open Folder…** needs a computer: phones cannot open folders.
 - iPhone and iPad need iOS 16.4 or later.
 

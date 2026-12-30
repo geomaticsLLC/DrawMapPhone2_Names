@@ -9,10 +9,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=27';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=27';
-import { geodeticDistance } from './geo.js?v=27';
-import { screenCanvas, pagePdf } from './savepdf.js?v=27';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, inScaleRange } from './config.js?v=28';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=28';
+import { geodeticDistance } from './geo.js?v=28';
+import { screenCanvas, pagePdf } from './savepdf.js?v=28';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -41,6 +41,9 @@ const HELP_TEXT =
   'Name and Count sort the list; tap again to reverse it.  Go to jumps to the first name that starts with the letters you type.  ' +
   'Tap a name for its map and trend chart; List goes back to the list.\n' +
   'Compare names: two girls\' or two boys\' names in one chart.\n' +
+  'Boys & Girls: for a name given to both, such as Riley or Jordan.  Each state is orange where more girls and blue where more boys got the name in the years you choose, darker from 90%.  ' +
+  'The chart shows the girls and the boys of each year, for all the states together until you tap a state; tap it again to go back to All.  Put a finger on the chart for a year\'s figures and its share of girls.  ' +
+  'When fewer than 5 girls, or fewer than 5 boys, got the name in a state in a year, they are not in the file and count as none, so the share is less exact for a rare name.\n' +
   'Rising / Falling: the names that rose or fell the most from the first year to the last, with their babies in the two years.  ' +
   'Change is in babies per 10,000 of that sex.\n' +
   'Birth year: when the people with a name were born, and so about how old they are.  The pale band is the middle half of them; people who have died count too.\n' +
@@ -49,6 +52,8 @@ const HELP_TEXT =
   'Top name by state: each state\'s first name, on the map.  Move the slider to change the year, or choose from the list, which has the top name of each year for a state or All; tap a state for its first five names; zoom in to see more names.\n' +
   'The years are the same everywhere.  A name given to fewer than 5 babies in a state in a year is not in the Social Security file: "fewer than 5" is not 0.\n\n' +
   'Tools ▾:\n' +
+  '  Favorites: the names you like.  Tap the star ☆ beside a name in a list, or beside the name under the map, to put it there; tap it again to take it out.  ' +
+  'In Favorites, tap a name to show it on the map, or check two girls\' or two boys\' names and tap Compare.  You can also type a name and tap Add.  They are kept in this browser on this phone and are not sent anywhere.\n' +
   '  Save screen as PDF: saves the whole screen as it is now, the map with the boxes open on it (such as the trend chart or a list), as a one-page PDF file in your downloads.  Hide the Names list first if you do not want it on the page.\n' +
   '  How to use DrawMap Phone Names: this page.\n\n' +
   'MapTips: with no tool on, tap a state for a small box with its people and people per square mile.  It goes at the next touch.\n' +
@@ -59,7 +64,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261228:16';
+const PUBLISHED = '20261230:06';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -68,13 +73,13 @@ const ui = {
   id: $('btnId'), zoomLabel: $('zoomLabel'),
   tools: $('btnTools'), toolsMenu: $('toolsMenu'), savePdf: $('btnSavePdf'),
   prompt: $('prompt'), start: $('startPanel'),
-  firstName: $('btnName'), least: $('btnLeast'), most: $('btnMost'), moves: $('btnMoves'), top: $('btnTop'), names: $('btnNames'), namesMenu: $('namesMenu'), compare: $('btnCompare'), birth: $('btnBirth'), part: $('btnPart'), news: $('btnNews'),
+  firstName: $('btnName'), least: $('btnLeast'), most: $('btnMost'), moves: $('btnMoves'), top: $('btnTop'), names: $('btnNames'), namesMenu: $('namesMenu'), compare: $('btnCompare'), birth: $('btnBirth'), part: $('btnPart'), news: $('btnNews'), both: $('btnBoth'), favorites: $('btnFavorites'),
   status: $('statusText'), progress: $('progress'), coords: $('coordText'),
   rotate: $('btnRotate'), rotateDeg: $('rotateDeg'), rotateBox: $('rotateBox'),
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=27', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=28', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -396,7 +401,7 @@ function setZoom(z) {
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
   for (const b of [ui.full, ui.id, ui.savePdf]) b.disabled = !loaded;
-  for (const b of [ui.firstName, ui.least, ui.most, ui.moves, ui.top, ui.names, ui.compare, ui.birth, ui.part, ui.news]) b.disabled = !loaded || nameLayer < 0;   // They need LAYERn_NAMES_FILE.
+  for (const b of [ui.firstName, ui.least, ui.most, ui.moves, ui.top, ui.names, ui.compare, ui.birth, ui.part, ui.news, ui.both, ui.favorites]) b.disabled = !loaded || nameLayer < 0;   // They need LAYERn_NAMES_FILE.
   recordView();
   updateHistoryButtons();
   if (loaded) computeTransform(W, H);
@@ -482,7 +487,7 @@ function highlightPixels(lc) {
 
 function symbolsForWorker() {
   // rank: the layer's place in LAYER_ORDER_BOTTOM_TO_TOP (0 is drawn first, at the bottom).
-  return cfg.layers.map((lc, k) => ({ featFill: (namesOn || topOn) && k === nameLayer ? nameFill : null, rank: cfg.drawOrder.indexOf(k), sizePx: dotPixels(k), hlPx: highlightPixels(lc), hlOpacity: lc.highlightOpacity, classPx: lc.colorRanges.map((g) => (g.sizeMm > 0 ? Math.max(1, g.sizeMm * 96 * dpr / 25.4) : 0)), color: lc.color, fill: lc.fill, fillOpacity: lc.fillOpacity, hidden: !isLayerInScale(k),
+  return cfg.layers.map((lc, k) => ({ featFill: (namesOn || topOn || bothOn) && k === nameLayer ? nameFill : null, rank: cfg.drawOrder.indexOf(k), sizePx: dotPixels(k), hlPx: highlightPixels(lc), hlOpacity: lc.highlightOpacity, classPx: lc.colorRanges.map((g) => (g.sizeMm > 0 ? Math.max(1, g.sizeMm * 96 * dpr / 25.4) : 0)), color: lc.color, fill: lc.fill, fillOpacity: lc.fillOpacity, hidden: !isLayerInScale(k),
     label: lc.labelFields.length ? { scale: lc.labelScale, dpi: 96 * dpr, onLine: !!lc.labelOnLine, indexOnly: !!lc.labelIndexOnly } : null }));
 }
 
@@ -1136,6 +1141,10 @@ canvas.addEventListener('pointerup', (e) => {
     updateNameTip(p);
     clearTimeout(nameTapTimer);
     nameTapTimer = setTimeout(() => { if (namesOn && data) nameClick(p); }, DOUBLE_TAP_MS);
+  } else if (bothOn) {                    // Boys & Girls: the same, and the chart is for that state.
+    updateNameTip(p);
+    clearTimeout(nameTapTimer);
+    nameTapTimer = setTimeout(() => { if (bothOn && data) bothClick(p); }, DOUBLE_TAP_MS);
   } else if (topOn) updateNameTip(p);     // Top name by state: the state's first names.
   else updateMapTip(p);                   // MapTips: the feature tapped.
 });
@@ -1182,6 +1191,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]:modal') || e.target.matches?.('option')) return;   // A modal box, or an open state or year list, handles its own Esc.
   if (!ui.toolsMenu.hidden) closeToolsMenu();
   else if (rotateMode) setRotateMode(false);
+  else if (favoritesOpen()) closeFavorites();
   else if (toolWin || nameListOpen() || compareOpen() || birthOpen()) { closeToolWin(); closeNameList(); closeCompare(); closeBirth(); }   // First Name; Least or Most popular; Compare names.
   else if (idMode) setIdMode(false);
   else return;
@@ -1203,7 +1213,7 @@ $('toolbar').addEventListener('click', (e) => {
   if (!b || b === ui.tools) return;
   if (b === ui.id) {
     endOtherTools(b);
-    if (smallScreen()) { closeCompare(); closeBirth(); closeNameList(); }   // They cover the map.
+    if (smallScreen()) { closeCompare(); closeBirth(); closeNameList(); closeFavorites(); }   // They cover the map.
   }
 });
 
@@ -1465,12 +1475,13 @@ new MutationObserver(() => {
   for (const b of namesTools) b.setAttribute('aria-checked', String(b === checked));
 }).observe(ui.namesMenu, { subtree: true, attributeFilter: ['aria-pressed'] });
 
-function endNamesTools() { closeNameList(); closeToolWin(); closeCompare(); closeBirth(); }
+function endNamesTools() { closeFavorites(); closeNameList(); closeToolWin(); closeCompare(); closeBirth(); }
 ui.namesMenu.addEventListener('click', (e) => {   // Before the tool's own onclick, which opens it.
   const b = e.target.closest('.menuItem');
   if (!b || b.disabled) return;
   const again = b === checkedNamesTool();
-  if (again && (b === ui.firstName ? namesOn && $('fnPanel').hidden : nameListParked())) return;
+  if (favoritesOpen() && again) { closeFavorites(); e.stopPropagation(); return; }     // It was over the tool's window or map: back to those.
+  if (again && (b === ui.firstName ? namesOn && $('fnPanel').hidden : b === ui.both ? bothOn && $('bgPanel').hidden : nameListParked())) return;
   endNamesTools();
   namesChosen = again ? null : b;
   if (again) e.stopPropagation();
@@ -1525,7 +1536,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=27');
+    const m = await import('./testhooks.js?v=28');
     m.install({ openFolder, request, namesRequest, getState, setView, invalidate });
     return;
   }
@@ -1622,7 +1633,7 @@ const namesPending = new Map();
 let namesNextId = 1;
 function namesRequest(type, payload) {
   if (!namesWorker) {
-    namesWorker = new Worker(new URL('./namesworker.js?v=27', import.meta.url), { type: 'module' });
+    namesWorker = new Worker(new URL('./namesworker.js?v=28', import.meta.url), { type: 'module' });
     namesWorker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { ui.progress.value = m.percent; return; }
@@ -1653,12 +1664,15 @@ function setupNames() {
   ui.compare.title = why || "Compare two girls' or two boys' names, year by year";
   ui.birth.title = why || 'When the people with a name were born, and so about how old they are';
   ui.part.title = why || 'List or map the names that start or end with some letters';
+  ui.both.title = why || 'Color the states by which sex a name is given to more, and see how that changed over the years';
+  ui.favorites.title = why || 'The names you like: show one on the map, or compare two';
   ui.news.title = why || 'List the names that are in the file for the first time, or the last time, in the years you choose';
 }
 
 /** A new folder: First Name starts again (the names file is read again if it is another one). */
 function resetNames() {
-  if (toolWin && (toolWin.button === ui.firstName || toolWin.button === ui.top)) closeToolWin();
+  if (toolWin && (toolWin.button === ui.firstName || toolWin.button === ui.top || toolWin.button === ui.both)) closeToolWin();
+  closeFavorites();
   closeCompare(); closeBirth();
   closeNameList();
   clearNames();
@@ -1775,11 +1789,12 @@ function nameYearChanged(win, first) {
   findName(false);
   updateNameList();
   showCompared();
+  showBoth(false);
 }
 
 /** Put the years in the First Name window and in the list. */
 function putNameYears(from, to) {
-  for (const win of ['fn', 'nl', 'cp']) {
+  for (const win of ['fn', 'nl', 'cp', 'bg']) {
     for (const [id, year] of [[win + 'From', from], [win + 'To', to]]) if ($(id).value !== String(year)) $(id).value = year;
   }
 }
@@ -1820,6 +1835,7 @@ function showNameBar() {
   $('nbText').textContent = $('fnInfo').textContent;
   $('nbList').hidden = !nameListParked();
   $('nbOrigin').hidden = originNames().length === 0;
+  showNameStar();
   const what = document.createElement('span');
   what.textContent = nameMeasureText() + ':';
   $('nbKey').replaceChildren(what, ...nameLegend.filter((l) => l.fill).map((l) => {
@@ -1834,7 +1850,7 @@ function showNameBar() {
 function passNameOn(title) {
   if (toolWin && toolWin.button === ui.firstName) $('fnText').value = title;
   nameLastText = title;
-  $('byName').value = $('cpA').value = title;
+  $('byName').value = $('cpA').value = $('bgName').value = title;
   $('cpB').value = '';
 }
 
@@ -1999,8 +2015,8 @@ function updateNameTip(p) {
   nameTipBusy = true;
   const key = mapTipViewKey(), gen = mapTipGen;
   nameFeatureAt(p).then(async (f) => {
-    const text = f < 0 ? '' : topOn ? await topTipText(nameStateOf[f]) : namesOn ? nameTipText(nameStateOf[f]) : '';
-    if (!(namesOn || topOn) || gen !== mapTipGen || key !== mapTipViewKey() || dragging || rotating) return;
+    const text = f < 0 ? '' : topOn ? await topTipText(nameStateOf[f]) : bothOn ? bothTipText(nameStateOf[f]) : namesOn ? nameTipText(nameStateOf[f]) : '';
+    if (!(namesOn || topOn || bothOn) || gen !== mapTipGen || key !== mapTipViewKey() || dragging || rotating) return;
     if (f < 0) { if (mapTip) { mapTip = null; invalidate(); } return; }
     const s = fromFrame(p);
     if (mapTip && mapTip.text === text && mapTip.x === s.x && mapTip.y === s.y) return;
@@ -2008,7 +2024,7 @@ function updateNameTip(p) {
     invalidate();
   }).catch(() => {}).finally(() => {
     nameTipBusy = false;
-    if (nameTipNext) { const q = nameTipNext; nameTipNext = null; if (namesOn || topOn) updateNameTip(q); }
+    if (nameTipNext) { const q = nameTipNext; nameTipNext = null; if (namesOn || topOn || bothOn) updateNameTip(q); }
   });
 }
 
@@ -2135,12 +2151,13 @@ function updateNameChart() {
   invalidate();
 }
 
-/** The states in the chart, outlined in their colors on the map (with a white edge). */
+/** The states in the chart, outlined in their colors on the map (with a white edge); Boys & Girls: its state, in black. */
 function drawNameStates() {
-  if (!namesOn || !nameChart.length || !isLayerInScale(nameLayer)) return;
+  const shown = namesOn ? nameChart.map((s) => ({ parts: s.parts, color: NAME_SERIES_COLORS[s.slot] })) : bothOn && bothParts.length ? [{ parts: bothParts, color: NAME_INK }] : [];
+  if (!shown.length || !isLayerInScale(nameLayer)) return;
   ctx.save();
   ctx.lineJoin = 'round';
-  for (const s of nameChart) {
+  for (const s of shown) {
     ctx.beginPath();
     for (const part of s.parts) {
       for (let i = 0; i < part.length; i += 2) {
@@ -2151,7 +2168,7 @@ function drawNameStates() {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 6 * dpr;
     ctx.stroke();
-    ctx.strokeStyle = NAME_SERIES_COLORS[s.slot];
+    ctx.strokeStyle = s.color;
     ctx.lineWidth = 3 * dpr;
     ctx.stroke();
   }
@@ -2324,6 +2341,8 @@ function drawNameChartYear(view, g, fr, width, textH) {
     }
     rows.push({ text: t, slot: s.slot });
   }
+  const note = view.yearNote ? view.yearNote(view.hover - nameIdx.firstYear) : '';
+  if (note) rows.push({ text: note, slot: -1 });
   const w = Math.max(...rows.map((r) => g.measureText(r.text).width)) + 26 * u, h = rows.length * textH * 1.1 + 8 * u;
   const bx = hx + 10 * u + w <= width ? hx + 10 * u : Math.max(0, hx - 10 * u - w), by = P.top + 2 * u;
   g.fillStyle = 'rgba(255,255,255,0.94)';
@@ -2511,7 +2530,7 @@ $('nbOrigin').onclick = async () => {
 $('originDlg').addEventListener('close', () => { originSeq++; });
 $('fnGirls').onchange = $('fnBoys').onchange = () => findName(false);
 $('fnShow').onchange = () => findName(false);
-for (const win of ['fn', 'nl', 'cp']) {
+for (const win of ['fn', 'nl', 'cp', 'bg']) {
   $(win + 'From').oninput = () => nameYearTyped(win, true);
   $(win + 'To').oninput = () => nameYearTyped(win, false);
   $(win + 'From').onchange = () => nameYearChanged(win, true);
@@ -2780,7 +2799,10 @@ function drawNameList() {
     row.setAttribute('aria-selected', String(i === nameListAt));
     row.setAttribute('aria-posinset', i + 1);
     row.setAttribute('aria-setsize', nameListRows.length);
-    row.append(Object.assign(document.createElement('span'), { textContent: nameListRows[i].name }),
+    const star = Object.assign(document.createElement('button'), { type: 'button', className: 'star', tabIndex: -1 }), name = document.createElement('span');
+    setStar(star, nameListRows[i].name, $('nlGirls').checked ? NAME_GIRLS : NAME_BOYS);
+    name.append(star, nameListRows[i].name);
+    row.append(name,
       ...listFigures(nameListRows[i]).map((t) => Object.assign(document.createElement('span'), { textContent: t })));
     out.push(row);
   }
@@ -2840,7 +2862,12 @@ $('nlCancel').onclick = $('nlClose').onclick = closeNameList;
 $('nlFind').oninput = findListedName;
 $('nlFind').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const i = findListedName(); if (i >= 0) chooseListedName(i); } };
 $('nlList').addEventListener('scroll', drawNameList);
-$('nlRows').addEventListener('click', (e) => { const row = e.target.closest('.nlRow'); if (row) { chooseListedName(Number(row.dataset.i)); } });
+$('nlRows').addEventListener('click', (e) => {
+  const row = e.target.closest('.nlRow');
+  if (row && e.target.closest('.star')) {                    // The star: in Favorites, or out of them.
+    const name = nameListRows[Number(row.dataset.i)].name, sex = $('nlGirls').checked ? NAME_GIRLS : NAME_BOYS;
+    setFavorite(name, sex, !isFavorite(name, sex));
+  } else if (row) { chooseListedName(Number(row.dataset.i)); } });
 new ResizeObserver(() => { if (nameListOpen()) drawNameList(); }).observe($('nlList'));
 
 // ======================================================================================
@@ -2858,7 +2885,7 @@ const compareView = {
 
 function compareOpen() { return !$('cpPanel').hidden; }
 
-async function toggleCompare() {
+async function toggleCompare(quiet = false) {
   if (!data || nameLayer < 0) return;
   if (compareOpen()) { closeCompare(); return; }             // The same button again closes it.
   closeBirth();
@@ -2874,7 +2901,7 @@ async function toggleCompare() {
   $('cpInfo').textContent = 'Reading the names file...';
   panel.hidden = false;
   ui.compare.setAttribute('aria-pressed', 'true');
-  $($('cpA').value && !$('cpB').value ? 'cpB' : 'cpA').focus();
+  if (!quiet) $($('cpA').value && !$('cpB').value ? 'cpB' : 'cpA').focus();      // quiet: from Favorites, so no keyboard opens.
   if (!(await readNames())) { if (seq === compareSeq) closeCompare(); return; }
   if (seq !== compareSeq) return;                            // Closed meanwhile.
   const f = await stateFeatureAt(centerLon, centerLat);
@@ -2946,7 +2973,7 @@ function compareText() {
   return `${t}${a.title} has ${nameNum(ratio, ratio < 10 ? 1 : 0)} times as many as ${b.title}.`;
 }
 
-ui.compare.onclick = toggleCompare;
+ui.compare.onclick = () => { toggleCompare(); };
 $('cpGo').onclick = () => compareNames(true);
 $('cpGirls').onchange = $('cpBoys').onchange = $('cpPlace').onchange = () => compareNames(false);
 $('cpCancel').onclick = $('cpClose').onclick = closeCompare;
@@ -3297,11 +3324,397 @@ $('tnList').onchange = () => { $('tnYear').value = $('tnList').value; showTopNam
 $('tnGirls').onchange = $('tnBoys').onchange = () => { if (!$('tnYear').disabled) { showTopNames(); fillTopList(); } };
 $('tnCancel').onclick = closeToolWin;
 
+// ======================================================================================
+// Boys & Girls: which sex a name is given to more, state by state and year by year (a name such as Riley or Jordan).
+//   Type a name (spellings joined with + are added together) and press Show: each state is colored by the girls' part of the
+//   babies with the name in the years chosen, and under the map are the key, the country's figures and a chart of the girls and
+//   the boys of each year.  The chart is for All, the states added together, until a state is tapped or chosen; a tap on the
+//   same state goes back to All.  A sex with fewer than 5 such babies in a state and year is not in the file, and counts as none.
+//   The checked box brings the window back for another name; Cancel, Esc or another tool ends it (and gives the map its own colors back).
+const BOTH_CLASSES = [      // The girls' part of the babies: at least from (the first that fits).
+  { from: 0.9, fill: '#D9541E', label: '90% or more girls' },
+  { from: 0.6, fill: '#F9B48F', label: '60-90% girls' },
+  { from: 0.4, fill: '#FFF9DC', label: 'About even' },
+  { from: 0.1, fill: '#84B9F3', label: '60-90% boys' },
+  { from: 0, fill: '#1B64BE', label: '90% or more boys' },
+];
+let bothOn = false;                 // The map is colored by it.
+let bothSeq = 0;                    // Raised with each search and on closing, so an older answer is dropped.
+let bothIds = [], bothTitle = '';
+let bothStats = [[], []];           // Per sex: per state of nameIdx: {count, total, rank}.
+let bothState = NAME_ALL_STATES, bothParts = [];      // The state in the chart, and its outline for the map.
+const bothView = {
+  canvas: $('bgCanvas'), emptyText: '', hover: -1, series: [], show: NAME_COUNT,
+  get open() { return !$('bgDock').hidden; }, get y0() { return currentNameYears()[0]; }, get y1() { return currentNameYears()[1]; },
+  yearNote(i) { const [g, b] = this.series.map((s) => s.years[i].count); return g + b > 0 ? percentText(g / (g + b)) + ' girls' : ''; },
+};
+
+/** A part of 1 as a percentage; 0% and 100% only when it is exactly that. */
+function percentText(part) {
+  const v = part * 100;
+  if (v > 0 && v < 0.1) return 'under 0.1%';
+  if (v < 100 && v > 99.9) return 'over 99.9%';
+  return nameNum(v, v > 0 && v < 1 || v > 99 && v < 100 ? 1 : 0) + '%';
+}
+
+/** The figures of a state: {girls, boys, part (of girls; -1: no babies), any (the file has names there)}. */
+function bothFigures(state) {
+  const g = bothStats[NAME_GIRLS][state], b = bothStats[NAME_BOYS][state], n = g.count + b.count;
+  return { girls: g.count, boys: b.count, part: n > 0 ? g.count / n : -1, any: g.total + b.total > 0 };
+}
+/** The class of a part.  Compared in whole babies, so 60% boys and 60% girls are treated alike. */
+function bothClass(f) {
+  const n = f.girls + f.boys;
+  return f.girls * 10 >= n * 9 ? 0 : f.girls * 10 >= n * 6 ? 1 : f.boys * 10 >= n * 9 ? 4 : f.boys * 10 >= n * 6 ? 3 : 2;
+}
+
+async function toggleBoth() {
+  if (!data || nameLayer < 0) return;
+  const panel = $('bgPanel'), input = $('bgName');
+  if (toolWin && toolWin.button === ui.both) {
+    if (!bothOn || !panel.hidden) { closeToolWin(); return; }      // The same button again closes it ...
+    clearBoth();                                                   // ... or asks for another name.
+    $('bgInfo').textContent = namesFileText();
+    panel.hidden = false;
+    input.focus();
+    input.select();
+    return;
+  }
+  endOtherTools(ui.both);
+  if (smallScreen()) { closeCompare(); closeBirth(); closeNameList(); }    // They cover the map.
+  if (!input.value) input.value = nameLastText;
+  for (const id of ['bgFrom', 'bgTo', 'bgGo']) $(id).disabled = true;
+  $('bgFrom').value = nameLastFrom;
+  $('bgTo').value = nameLastTo;
+  $('bgInfo').textContent = 'Reading the names file...';
+  panel.hidden = false;
+  openToolWin(panel, ui.both, () => {
+    panel.hidden = true;
+    clearBoth();
+    canvas.focus();
+  });
+  input.focus();
+  input.select();
+  if (!(await readNames())) { if (toolWin && toolWin.el === panel) closeToolWin(); return; }
+  if (!toolWin || toolWin.el !== panel) return;              // Closed meanwhile.
+  setNameYearRange('bg');
+  $('bgPlace').replaceChildren(...['All', ...nameIdx.states].map((t) => new Option(t, t)));
+  $('bgInfo').textContent = namesFileText();
+  $('bgGo').disabled = false;
+}
+
+/** The map gets its own colors back, and the figures and the chart under it go. */
+function clearBoth() {
+  bothSeq++;
+  $('bgDock').hidden = true;
+  bothView.series = [];
+  bothView.hover = -1;
+  bothState = NAME_ALL_STATES;
+  bothParts = [];
+  if (!bothOn) return;
+  bothOn = false;
+  nameFill = null;
+  nameVersion++;
+  hideMapTip();
+  clearTimeout(nameTapTimer);
+  invalidate();
+}
+
+/** Put the name on the map.  asked: the Show button; otherwise the years changed, which only matters once a name is shown. */
+async function showBoth(asked) {
+  if (!nameIdx || !toolWin || toolWin.button !== ui.both || (!asked && !bothOn)) return;
+  if (asked) clearBoth();                                    // Nothing of the name before stays.
+  const seq = ++bothSeq, [y0, y1] = currentNameYears();
+  if (asked) {
+    const names = $('bgName').value.split(/[+,]/).map((s) => s.trim()).filter(Boolean);
+    const look = await namesRequest('lookup', { names });
+    if (seq !== bothSeq) return;
+    const problem = !names.length ? 'Type a first name.'
+      : look.unknown.length ? `Not in the names file: ${look.unknown.join(', ')}.  It has only names given to 5 or more babies in a state in one year.` : '';
+    if (problem) { $('bgInfo').textContent = problem; return; }
+    bothIds = look.ids;
+    bothTitle = look.spelled.join(' + ');
+  }
+  const [boys, girls] = await Promise.all([NAME_BOYS, NAME_GIRLS].map((sex) => namesRequest('stats', { ids: bothIds, sex, y0, y1 })));
+  if (seq !== bothSeq) return;
+  bothStats[NAME_BOYS] = boys.stats;
+  bothStats[NAME_GIRLS] = girls.stats;
+  nameFill = nameStateOf.map((s) => {
+    if (s < 0) return null;
+    const f = bothFigures(s);
+    return !f.any ? null : f.part < 0 ? NAME_TOO_FEW : BOTH_CLASSES[bothClass(f)].fill;
+  });
+  nameVersion++;
+  bothOn = true;
+  hideMapTip();
+  $('bgText').textContent = bothText();
+  const few = nameStateOf.some((s) => s >= 0 && bothFigures(s).any && bothFigures(s).part < 0);
+  $('bgKey').replaceChildren(...[...BOTH_CLASSES, ...(few ? [{ fill: NAME_TOO_FEW, label: 'Fewer than 5' }] : [])].map((l) => {
+    const s = document.createElement('span'), box = document.createElement('i');
+    box.style.background = l.fill;
+    s.append(box, l.label);
+    return s;
+  }));
+  $('bgDock').hidden = false;
+  if (asked) {                                               // The map and the chart get the room, and the keyboard goes.
+    document.activeElement?.blur();
+    $('bgPanel').hidden = true;
+    passNameOn(bothTitle);
+    await chartBoth(NAME_ALL_STATES);
+  } else drawNameChart(bothView);
+  invalidate();
+}
+
+/** The chart for a state, or NAME_ALL_STATES, which is then outlined on the map. */
+async function chartBoth(state) {
+  const seq = bothSeq, features = nameStateOf.map((s, i) => (s === state ? i : -1)).filter((i) => i >= 0);
+  bothState = state;
+  $('bgPlace').selectedIndex = state < 0 ? 0 : state + 1;
+  const [girls, boys, parts] = await Promise.all([
+    ...[NAME_GIRLS, NAME_BOYS].map((sex) => namesRequest('years', { ids: bothIds, sex, state }).then((r) => r.years)),
+    features.length ? request('featureParts', { k: nameLayer, features }).then((r) => r.parts) : [],
+  ]);
+  if (seq !== bothSeq || state !== bothState || !bothOn) return;      // Another name or state meanwhile.
+  bothView.series = [{ state, slot: 1, title: 'Girls', years: girls }, { state, slot: 0, title: 'Boys', years: boys }];
+  bothParts = parts;
+  drawNameChart(bothView);
+  invalidate();
+}
+
+/** A tap on the map: the chart is for the state there, or for All again when it was already. */
+async function bothClick(p) {
+  const seq = bothSeq, f = await nameFeatureAt(p);
+  if (f < 0 || nameStateOf[f] < 0 || seq !== bothSeq || !bothOn) return;
+  chartBoth(nameStateOf[f] === bothState ? NAME_ALL_STATES : nameStateOf[f]);
+}
+
+function bothYearsText() { const [y0, y1] = currentNameYears(); return y1 > y0 ? `${y0}-${y1}` : String(y0); }
+
+/** The text under the map: the country, and how many states are on each side. */
+function bothText() {
+  const all = nameIdx.states.map((_, s) => bothFigures(s)).filter((f) => f.part >= 0);
+  const girls = all.reduce((n, f) => n + f.girls, 0), boys = all.reduce((n, f) => n + f.boys, 0), who = `${bothTitle}, ${bothYearsText()}: `;
+  if (!all.length) return `${who}no state has 5 or more babies of one sex with the name in any of the years.  Try other years.`;
+  if (!girls || !boys) return `${who}${nameNum(girls + boys, 0)} ${girls ? 'girls' : 'boys'}, and fewer than 5 ${girls ? 'boys' : 'girls'} in every state and year.`;
+  const more = all.filter((f) => f.girls > f.boys).length, less = all.filter((f) => f.girls < f.boys).length, same = all.length - more - less;
+  return `${who}${percentText(girls / (girls + boys))} girls (${nameNum(girls, 0)} girls, ${nameNum(boys, 0)} boys).  ` +
+    `More girls in ${more || 'no'} ${more === 1 ? 'state' : 'states'}, more boys in ${less || 'none'}${same ? `, the same number in ${same}` : ''}.`;
+}
+
+/** The box of a state. */
+function bothTipText(state) {
+  const f = state < 0 ? null : bothFigures(state), [y0, y1] = currentNameYears(), every = y1 > y0 ? ' in every year' : '';
+  if (!f || !f.any) return 'No name data here';
+  const st = nameIdx.states[state], what = `\n${bothTitle}, ${bothYearsText()}`;
+  if (f.part < 0) return `${st}: fewer than 5 girls and boys${every}${what}`;
+  if (!f.girls || !f.boys) return `${st}: ${nameNum(f.girls + f.boys, 0)} ${f.girls ? 'girls' : 'boys'}\n${f.girls ? 'Boys' : 'Girls'}: fewer than 5${every}${what}`;
+  return `${st}: ${f.girls >= f.boys ? percentText(f.part) + ' girls' : percentText(1 - f.part) + ' boys'}\n${nameNum(f.girls, 0)} girls, ${nameNum(f.boys, 0)} boys${what}`;
+}
+
+ui.both.onclick = () => { toggleBoth(); };
+$('bgGo').onclick = () => showBoth(true);
+$('bgPanel').addEventListener('keydown', (e) => {            // Enter anywhere in the window is Show (on a button it presses that button).
+  if (e.key !== 'Enter' || e.target.closest('button') || $('bgGo').disabled) return;
+  e.preventDefault();
+  if (e.target.type === 'number') nameYearChanged('bg', e.target.id === 'bgFrom');      // A year just typed counts.
+  showBoth(true);
+});
+$('bgPlace').onchange = () => { if (bothOn) chartBoth($('bgPlace').selectedIndex > 0 ? $('bgPlace').selectedIndex - 1 : NAME_ALL_STATES); };
+$('bgCancel').onclick = $('bgClose').onclick = $('bgEnd').onclick = closeToolWin;
+for (const type of ['pointermove', 'pointerdown']) $('bgCanvas').addEventListener(type, (e) => nameChartPointer(bothView, e));
+$('bgCanvas').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && bothView.hover >= 0) { bothView.hover = -1; drawNameChart(bothView); } });
+new ResizeObserver(() => drawNameChart(bothView)).observe($('bgCanvas'));
+
+// ======================================================================================
+// Favorites (Tools, under ID): the names someone likes, each for girls or for boys, kept in this browser on this phone.
+//   The star beside a name in a list, or beside the name under the map, puts it in or takes it out; so do Add and the X in the
+//   window.  A tap on a name there shows it on the map as the Name tool does; two checked names of the same sex go to Compare names.
+const FAVORITES_KEY = 'drawmap.phoneNames.favorites';
+let favorites = [];                 // [{name, sex}]: girls first, then boys, each A-Z.
+let favoritesPicked = [];           // The keys of the names checked for Compare, the first one checked first.
+
+function favoriteKey(f) { return `${f.sex}|${f.name.toUpperCase()}`; }
+function isFavorite(name, sex) { const k = favoriteKey({ name, sex }); return favorites.some((f) => favoriteKey(f) === k); }
+
+function readFavorites() {
+  let list = null;
+  try { list = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]'); } catch { /* Not readable: none. */ }
+  favorites = [];
+  for (const f of Array.isArray(list) ? list : []) {
+    if (f && typeof f.name === 'string' && f.name.trim() && (f.sex === 'F' || f.sex === 'M')) {
+      const g = { name: f.name, sex: f.sex === 'F' ? NAME_GIRLS : NAME_BOYS };
+      if (!isFavorite(g.name, g.sex)) favorites.push(g);
+    }
+  }
+  sortFavorites();
+}
+function sortFavorites() { favorites.sort((a, b) => (a.sex !== b.sex ? (a.sex === NAME_GIRLS ? -1 : 1) : a.name.localeCompare(b.name))); }
+
+/** Put a name in the favorites, or take it out, and keep them. */
+function setFavorite(name, sex, on) {
+  if (on === isFavorite(name, sex)) return;
+  const k = favoriteKey({ name, sex });
+  if (on) { favorites.push({ name, sex }); sortFavorites(); } else favorites = favorites.filter((f) => favoriteKey(f) !== k);
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites.map((f) => ({ name: f.name, sex: f.sex === NAME_GIRLS ? 'F' : 'M' }))));
+  } catch {
+    showMessage('Favorites', 'This browser does not let the page keep the names, so they are gone when the page is closed.');
+  }
+  showFavorites();
+}
+
+/** The favorites changed: the window, and the stars in the open list and beside the name on the map. */
+function showFavorites() {
+  favoritesPicked = favoritesPicked.filter((k) => favorites.some((f) => favoriteKey(f) === k));
+  if (favoritesOpen()) drawFavorites();
+  if (nameListOpen()) drawNameList();
+  showNameStar();
+}
+
+/** The star beside the name under the map. */
+function showNameStar() { if (namesOn) setStar($('nbStar'), nameTitle, nameSex); }
+function setStar(b, name, sex) {
+  const on = isFavorite(name, sex);
+  b.textContent = on ? '★' : '☆';
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+  b.setAttribute('aria-label', `${name}: ${on ? 'a favorite' : 'not a favorite'}`);
+  b.title = on ? 'Take the name out of Favorites' : 'Put the name in Favorites';
+}
+
+function favoritesOpen() { return !$('fvPanel').hidden; }
+
+function openFavorites() {
+  closeToolsMenu();
+  if (!data || nameLayer < 0) return;
+  if (favoritesOpen()) { closeFavorites(); return; }         // Choosing it again closes it.
+  const fresh = namesOn && !isFavorite(nameTitle, nameSex);
+  $('fvName').value = fresh ? nameTitle : '';                // The name on the map now, ready for Add.
+  $(nameSex === NAME_GIRLS ? 'fvGirls' : 'fvBoys').checked = true;
+  favoritesPicked = [];
+  $('fvInfo').textContent = '';
+  $('fvPanel').hidden = false;
+  drawFavorites();
+}
+
+function closeFavorites() {
+  if (!favoritesOpen()) return;
+  $('fvPanel').hidden = true;
+  canvas.focus();
+}
+
+function drawFavorites() {
+  const box = $('fvList'), top = box.scrollTop, rows = [];
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+  for (const sex of [NAME_GIRLS, NAME_BOYS]) {
+    const list = favorites.filter((f) => f.sex === sex);
+    if (list.length) rows.push(el('div', 'fvHead', sex === NAME_GIRLS ? 'Girls' : 'Boys'));
+    for (const f of list) {
+      const row = el('div', 'fvRow', ''), pick = el('label', 'fvPick', ''), check = document.createElement('input');
+      check.type = 'checkbox';
+      check.checked = favoritesPicked.includes(favoriteKey(f));
+      check.setAttribute('aria-label', `Compare ${f.name}`);
+      check.onchange = () => pickFavorite(f, check.checked);
+      pick.append(check);
+      const name = el('button', 'fvShow', f.name), out = el('button', 'fvOut', '✕');
+      name.type = out.type = 'button';
+      name.onclick = () => showFavorite(f);
+      out.setAttribute('aria-label', `Remove ${f.name}`);
+      out.onclick = () => {                                   // It goes to the box above, so a slip of the finger is easy to undo.
+        $('fvName').value = f.name;
+        $(f.sex === NAME_GIRLS ? 'fvGirls' : 'fvBoys').checked = true;
+        $('fvInfo').textContent = `${f.name} was removed.  Add puts it back.`;
+        setFavorite(f.name, f.sex, false);
+      };
+      row.append(pick, name, out);
+      rows.push(row);
+    }
+  }
+  if (!rows.length) rows.push(el('p', 'fvNone', 'No favorites yet.  Tap the star ☆ beside a name in a list, or beside the name under the map, or type a name above and tap Add.'));
+  box.replaceChildren(...rows);
+  box.scrollTop = top;
+  const [a, b] = favoritesPicked;
+  $('fvCompare').disabled = !(a && b && a[0] === b[0]);
+  $('fvNote').textContent = a && b && a[0] !== b[0] ? "Check two girls' or two boys' names." : favorites.length ? 'Tap a name for its map, or check two to compare.' : '';
+}
+
+/** A name was checked for Compare, or unchecked.  At most two: a third takes the place of the first. */
+function pickFavorite(f, on) {
+  const k = favoriteKey(f);
+  favoritesPicked = favoritesPicked.filter((p) => p !== k);
+  if (on) favoritesPicked = [...favoritesPicked.slice(-1), k];
+  drawFavorites();
+}
+
+/** Add: the name typed, if the names file has it for that sex, spelled as it is there. */
+async function addFavorite() {
+  const names = $('fvName').value.split(/[+,]/).map((s) => s.trim()).filter(Boolean), sex = $('fvGirls').checked ? NAME_GIRLS : NAME_BOYS;
+  const say = (t) => { $('fvInfo').textContent = t; };
+  if (!names.length) { say('Type a first name.'); return; }
+  document.activeElement?.blur();
+  $('fvAdd').disabled = true;
+  try {
+    if (!nameIdx) say('Reading the names file...');
+    if (!(await readNames())) { say(''); return; }
+    const look = await namesRequest('lookup', { names });
+    if (look.unknown.length) { say(`Not in the names file: ${look.unknown.join(', ')}.`); return; }
+    const title = look.spelled.join(' + '), word = sex === NAME_GIRLS ? 'girls' : 'boys';
+    const { stats } = await namesRequest('stats', { ids: look.ids, sex, y0: nameIdx.firstYear, y1: nameIdx.lastYear });
+    if (!stats.some((s) => s.count > 0)) { say(`The names file has no ${word} named ${title}.`); return; }
+    if (isFavorite(title, sex)) { say(`${title} (${word}) is already there.`); return; }
+    $('fvName').value = '';
+    say(`${title} (${word}) was added.`);
+    setFavorite(title, sex, true);
+  } finally {
+    $('fvAdd').disabled = false;
+  }
+}
+
+/** A favorite was tapped: on the map, as after Show in the Name window. */
+async function showFavorite(f) {
+  endNamesTools();
+  namesChosen = ui.firstName;
+  await openFirstName(true);
+  if (!nameIdx || !toolWin || toolWin.button !== ui.firstName) return;      // Not read, or another tool meanwhile.
+  $('fnText').value = f.name;
+  $(f.sex === NAME_GIRLS ? 'fnGirls' : 'fnBoys').checked = true;
+  await findName(true);
+  if (!namesOn && toolWin && toolWin.button === ui.firstName) {      // Not in this names file.
+    const why = $('fnInfo').textContent;
+    closeToolWin();
+    showMessage('Favorites', why);
+  }
+}
+
+/** The two names checked, in Compare names. */
+async function compareFavorites() {
+  const two = favoritesPicked.map((k) => favorites.find((f) => favoriteKey(f) === k));
+  if (two.length !== 2 || two.includes(undefined) || two[0].sex !== two[1].sex) return;
+  endNamesTools();
+  if (idMode) setIdMode(false);
+  namesChosen = ui.compare;
+  await toggleCompare(true);
+  if (!compareOpen() || !nameIdx) return;
+  $('cpA').value = two[0].name;
+  $('cpB').value = two[1].name;
+  $(two[0].sex === NAME_GIRLS ? 'cpGirls' : 'cpBoys').checked = true;
+  compareNames(true);
+}
+
+readFavorites();
+addEventListener('storage', (e) => { if (e.key === FAVORITES_KEY || e.key === null) { readFavorites(); showFavorites(); } });      // Changed in another tab.
+ui.favorites.onclick = openFavorites;
+$('nbStar').onclick = () => { if (namesOn) setFavorite(nameTitle, nameSex, !isFavorite(nameTitle, nameSex)); };
+$('fvAdd').onclick = addFavorite;
+$('fvName').onkeydown = (e) => { if (e.key === 'Enter' && !$('fvAdd').disabled) { e.preventDefault(); addFavorite(); } };
+$('fvCompare').onclick = compareFavorites;
+$('fvCancel').onclick = $('fvClose').onclick = closeFavorites;
+
 // ---- For the test page (testhooks.js) ----
 function getState() {
   return { cfg, data, zoomFactor, centerLon, centerLat, W, H, dpr, mapImageView, renderBusy, symbols: cfg ? symbolsForWorker() : null,
     toScreen: (lon, lat) => toScreen(lon, lat),
-    names: { on: namesOn, birth: birthView, birthFigures, birthText, partBabies, title: nameTitle, sex: nameSex, years: [nameYear0, nameYear1], chart: nameChart.map((s) => nameStateText(s.state)), keyCounts: nameChart.map((s) => nameKeyCount(s)), compare: compareView.series.map((s) => ({ title: s.title, state: nameStateText(s.state), key: nameKeyCount(s, compareView) })), parked: nameListParked(), follows: nameChartFollows, list: nameListRows, idx: nameIdx, top: { on: topOn, year: topYear, sex: topSex, legend: nameLegend, labels: topLabels, spots: topSpots, fill: nameFill, tip: mapTip && mapTip.text } } };
+    names: { on: namesOn, both: { on: bothOn, title: bothTitle, state: nameIdx && bothOn ? nameStateText(bothState) : '', view: bothView, figures: bothFigures, text: bothText, tip: bothTipText, stateOf: nameStateOf, fill: nameFill }, favorites, birth: birthView, birthFigures, birthText, partBabies, title: nameTitle, sex: nameSex, years: [nameYear0, nameYear1], chart: nameChart.map((s) => nameStateText(s.state)), keyCounts: nameChart.map((s) => nameKeyCount(s)), compare: compareView.series.map((s) => ({ title: s.title, state: nameStateText(s.state), key: nameKeyCount(s, compareView) })), parked: nameListParked(), follows: nameChartFollows, list: nameListRows, idx: nameIdx, top: { on: topOn, year: topYear, sex: topSex, legend: nameLegend, labels: topLabels, spots: topSpots, fill: nameFill, tip: mapTip && mapTip.text } } };
 }
 function setView(z, lon, lat) {
   if (lon !== undefined) { centerLon = lon; centerLat = lat; }

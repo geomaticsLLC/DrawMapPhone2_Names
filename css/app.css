@@ -37,7 +37,7 @@ body:has(#namesMenu .menuItem[aria-checked="true"]) #btnNames { background: #cce
 /* The Names list, one tool to a line: over the map's upper left corner.  A tool's window goes below it (beside it on a
    sideways phone or a tablet), so neither covers the other. */
 #namesMenu { position: absolute; left: 0; top: 0; z-index: 21; box-sizing: border-box; width: 164px; max-height: 100%; overflow-y: auto; padding: 2px 0; pointer-events: none; }     /* No box: only the check boxes and their words, on the map; beside the words the map takes the touch. */
-#mapArea:has(#namesMenu:not([hidden])) .panel { top: 221px; max-height: calc(100% - 221px); border-top: 1px solid #888; }
+#mapArea:has(#namesMenu:not([hidden])) .panel { top: 245px; max-height: calc(100% - 245px); border-top: 1px solid #888; }
 #namesMenu .menuItem { display: flex; align-items: center; gap: 8px; width: max-content; pointer-events: auto; height: 24px; padding: 0 8px; border: 0; background: transparent; text-shadow: 1px 0 1px #fff, -1px 0 1px #fff, 0 1px 1px #fff, 0 -1px 1px #fff, 1.5px 1.5px 1px #fff, -1.5px -1.5px 1px #fff, 1.5px -1.5px 1px #fff, -1.5px 1.5px 1px #fff, 0 0 4px #fff; font-size: 14px; text-align: left; white-space: nowrap; touch-action: manipulation; }
 #namesMenu .menuItem:active:not(:disabled) { background: #e3eefa; }
 #namesMenu .menuItem:disabled { color: #a0a0a0; }
@@ -78,8 +78,8 @@ body:has(#namesMenu .menuItem[aria-checked="true"]) #btnNames { background: #cce
 #nameBar { border-top: 1px solid #888; display: grid; grid-template-columns: 1fr auto; column-gap: 6px; align-items: center; padding: 4px 6px 4px 8px; font-size: 13px; }
 #nbText { overflow-wrap: anywhere; max-height: 5.2em; overflow-y: auto; }
 #nbKey { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 1px 10px; padding-top: 3px; }
-#nbKey span, #tnKey span { white-space: nowrap; }
-#nbKey i, #tnKey i { display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; border: 1px solid #666; }
+#nbKey span, #tnKey span, #bgKey span { white-space: nowrap; }
+#nbKey i, #tnKey i, #bgKey i { display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; border: 1px solid #666; }
 /* Top name by state: girls or boys and the year, the slider, the key; Cancel in the lower right corner. */
 #tnPanel { border-top: 1px solid #888; font-size: 13px; }
 .tnRow { display: flex; align-items: center; gap: 14px; padding: 2px 10px 0; font-size: 15px; }
@@ -114,23 +114,36 @@ body:has(#namesMenu .menuItem[aria-checked="true"]) #btnNames { background: #cce
 #fnChartPanel .mkButtons { grid-row: 2; padding: 2px 6px 3px; gap: 5px; }
 #fnChartPanel .mkButtons button { min-width: 0; padding: 3px 8px; }
 
+/* Boys & Girls: the figures, the key, the chart; the state of the chart and Cancel on one line. */
+#bgDock { border-top: 1px solid #888; font-size: 13px; display: flex; flex-direction: column; }
+#bgText { padding: 4px 8px 2px; overflow-wrap: anywhere; }
+#bgKey { display: flex; flex-wrap: wrap; gap: 1px 10px; padding: 0 8px 3px; }
+#bgCanvas { display: block; width: 100%; height: clamp(100px, 17vh, 190px); touch-action: none; border-top: 1px solid #ccc; font-size: 12px; }
+#bgDock .mkButtons { padding: 2px 6px 3px 8px; }
+#bgPlace { width: 72px; }
+#bgNote { flex: 1; color: #333; }
+/* The star of a favorite: in the lists, and beside the name under the map. */
+button.star { color: #666; font-size: 20px; line-height: 1; }
+button.star.on { color: #C77700; }
+.nlRow button.star { box-sizing: border-box; width: 36px; height: 39px; margin-left: -10px; padding: 0; border: 0; background: none; vertical-align: top; }
+
 /* Name, Least, Most and Compare: over the map. */
 .panel { position: absolute; left: 0; top: 0; right: 0; z-index: 20; box-sizing: border-box; max-height: 100%; background: #fff; display: flex; flex-direction: column; overflow: hidden; }
-#fnPanel { overflow-y: auto; border-bottom: 1px solid #888; box-shadow: 0 4px 12px rgba(0,0,0,0.25); }
+#fnPanel, #bgPanel { overflow-y: auto; border-bottom: 1px solid #888; box-shadow: 0 4px 12px rgba(0,0,0,0.25); }
 .fnBody { padding: 4px 10px; }
 .fnHint { margin: 2px 0 6px; color: #444; font-size: 13px; }
 .fnRow, .nlChoices, .cpRow { display: flex; align-items: center; gap: 10px; }
 .fnRow { margin: 4px 0; }
 .fnRow > label:first-child, .fnLabel { width: 64px; flex: none; }
-#fnText { flex: 1; min-width: 0; }
+#fnText, #bgName { flex: 1; min-width: 0; }
 #fnShow { flex: 1; min-width: 0; max-width: 260px; }
-#fnInfo { margin: 6px 0 2px; font-size: 14px; white-space: pre-wrap; }
-#cpGo { font-weight: 600; }
+#fnInfo, #bgInfo { margin: 6px 0 2px; font-size: 14px; white-space: pre-wrap; }
+#cpGo, #fvCompare { font-weight: 600; }
 /* Show, the button the Enter key presses: bold, and a darker gray than the others. */
-:is(#fnGo, #byGo, #nlGo) { font-weight: bold; background: #b4b4b4; border: 1px solid #666; }
-:is(#fnGo, #byGo, #nlGo):hover:enabled, :is(#fnGo, #byGo, #nlGo):active:enabled { background: #a2a2a2; }
-:is(#fnGo, #byGo, #nlGo):disabled { color: #666; border-color: #999; }
-#nlPanel, #cpPanel, #byPanel { bottom: 0; }
+:is(#fnGo, #byGo, #nlGo, #bgGo) { font-weight: bold; background: #b4b4b4; border: 1px solid #666; }
+:is(#fnGo, #byGo, #nlGo, #bgGo):hover:enabled, :is(#fnGo, #byGo, #nlGo, #bgGo):active:enabled { background: #a2a2a2; }
+:is(#fnGo, #byGo, #nlGo, #bgGo):disabled { color: #666; border-color: #999; }
+#nlPanel, #cpPanel, #byPanel, #fvPanel { bottom: 0; }
 #nlPanel.parked { display: none; }
 .nlChoices, .cpRow { flex: none; padding: 5px 10px 0; }
 #nlPlace, #cpPlace, #byPlace { width: 72px; }
@@ -158,6 +171,24 @@ body:has(#namesMenu .menuItem[aria-checked="true"]) #btnNames { background: #cce
 .cpRow input[type=text] { flex: 1 1 0; min-width: 0; }
 #cpInfo, #byInfo { flex: none; padding: 5px 10px; white-space: pre-wrap; font-size: 13px; }
 #cpCanvas, #byCanvas { display: block; width: 100%; flex: 1 1 0; min-height: 110px; touch-action: none; border-top: 1px solid #ccc; border-bottom: 1px solid #ccc; font-size: 13px; }
+/* Favorites: a name to add, then the names: a check box for Compare, the name, and X to remove it. */
+#mapArea #fvPanel { z-index: 22; }
+@media (orientation: portrait) and (max-width: 599px) { #mapArea:has(#namesMenu:not([hidden])) #fvPanel { top: 0; max-height: 100%; } }      /* Over the Names list, so more names fit. */
+.fvAddRow { flex-wrap: wrap; }
+.cpRow.fvAddRow input[type=text] { flex: 1 1 110px; }
+#fvAdd { min-width: 56px; min-height: 34px; background: #f5f5f5; border: 1px solid #999; border-radius: 5px; }
+#fvInfo { flex: none; padding: 3px 10px; min-height: 18px; font-size: 13px; }
+#fvList { flex: 1 1 0; min-height: 60px; overflow-y: auto; border-top: 1px solid #ccc; border-bottom: 1px solid #ccc; overscroll-behavior: contain; }
+.fvHead { padding: 3px 12px; background: #f0f0f0; font-size: 13px; font-weight: 600; }
+.fvRow { display: flex; align-items: stretch; height: 42px; border-bottom: 1px solid #eee; }
+.fvPick { flex: none; width: 44px; justify-content: center; }
+.fvPick input { width: 20px; height: 20px; margin: 0; }
+.fvRow button { border: 0; background: none; }
+.fvShow { flex: 1; min-width: 0; text-align: left; padding: 0 4px; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fvShow:active { background: #cce4f7; }
+.fvOut { flex: none; width: 48px; color: #555; font-size: 16px; }
+.fvNone { margin: 12px; color: #444; }
+#fvNote { flex: 1; font-size: 13px; color: #444; }
 
 /* Start panel */
 #startPanel { position: absolute; inset: 0; z-index: 30; overflow: auto; padding: 20px 18px; background: #fff; font-size: 16px; line-height: 1.45; }
@@ -210,7 +241,7 @@ dialog.sheet .tableWrap { max-height: none; flex: 1 1 auto; min-height: 0; }
 
 /* On a phone a list, or Compare names, takes the room of the chart too. */
 @media (max-width: 599px), (max-height: 599px) {
-  #main:has(#cpPanel:not([hidden])) #dock, #main:has(#byPanel:not([hidden])) #dock, #main:has(#nlPanel:not([hidden]):not(.parked)) #dock { display: none; }
+  #main:has(#cpPanel:not([hidden])) #dock, #main:has(#byPanel:not([hidden])) #dock, #main:has(#fvPanel:not([hidden])) #dock, #main:has(#nlPanel:not([hidden]):not(.parked)) #dock { display: none; }
 }
 
 /* A phone held sideways: the chart beside the map. */
@@ -221,6 +252,8 @@ dialog.sheet .tableWrap { max-height: none; flex: 1 1 auto; min-height: 0; }
   #dock:not(:has(> :not([hidden]))) { display: none; }
   #fnChartPanel { flex: 1 1 auto; }
   #fnChartCanvas { align-self: stretch; height: 100%; min-height: 90px; }
+  #bgDock { flex: 1 1 auto; }
+  #bgCanvas { flex: 1 1 90px; height: auto; min-height: 90px; }
   .fnRow { margin: 1px 0; }
   .fnHint { display: none; }
   /* The list and the chart get the height: their choices go beside them, or on fewer lines. */
@@ -239,10 +272,10 @@ dialog.sheet .tableWrap { max-height: none; flex: 1 1 auto; min-height: 0; }
 }
 /* A tablet: a list beside the map, and the map and chart larger. */
 @media (min-width: 600px) and (min-height: 600px) {
-  #fnPanel { left: auto; width: 440px; border-left: 1px solid #888; }
-  #nlPanel { right: auto; width: 330px; border-right: 1px solid #888; }
+  #fnPanel, #bgPanel { left: auto; width: 440px; border-left: 1px solid #888; }
+  #nlPanel, #fvPanel { right: auto; width: 330px; border-right: 1px solid #888; }
   #cpPanel, #byPanel { left: auto; width: min(620px, 100%); top: auto; height: min(560px, 100%); border: 1px solid #888; }
   #mapArea:has(#namesMenu:not([hidden])) .panel { top: 0; max-height: 100%; }
-  #mapArea:has(#namesMenu:not([hidden])) #nlPanel { left: 164px; }
+  #mapArea:has(#namesMenu:not([hidden])) :is(#nlPanel, #fvPanel) { left: 164px; }
   #mapArea:has(#namesMenu:not([hidden])) :is(#cpPanel, #byPanel) { top: auto; width: min(620px, calc(100% - 164px)); }
 }
