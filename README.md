@@ -31,7 +31,7 @@ It has the same tools, laid out for fingers and a small screen.
 - **ID** shows the record of the state you tap; it stays on, with a check mark in the list, until you choose **ID** again.
 - **Favorites** keeps the names you like, for girls and for boys. Tap the star ☆ beside a name in a list, or beside the name under the
   map, or type a name in the Favorites window and tap **Add**. There, a tap on a name shows it on the map, **✕** takes it out, and two
-  checked names of the same sex go to **Compare**. They are kept in this browser (`localStorage`) and sent nowhere; clearing the
+  checked names of the same sex go to **Compare**. They are kept in this browser (`localStorage`), where DrawMapWeb_Names has the same list, and sent nowhere; clearing the
   browser's data for the site removes them.
 - **Save screen as PDF** saves the whole screen as it is, the map with the boxes open on it, as a one-page PDF file
   (`DrawMap_Names_` with the date and time) in the browser's downloads. It is made on the phone; nothing is sent.
@@ -43,7 +43,6 @@ The settings and how the names are counted are described in the README of DrawMa
 
 ## What differs from the web version
 
-- **Boys & Girls** and **Favorites** are only in this app so far.
 - No mouse: figures show after a tap, not when resting on a state. A MapTip and the chart use the same tap.
 - No keyboard shortcuts and no pan buttons; the windows cannot be moved or resized.
 - On a phone the lists, Compare, Birth year and Favorites cover the map. On a tablet the list is beside the map.
